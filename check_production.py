@@ -235,6 +235,9 @@ def exercise(clients, accounts):
     with ThreadPoolExecutor(len(clients)) as pool:
         downloads = list(pool.map(load, range(len(clients))))
     for i, c in enumerate(clients):
+        # Early finishers may wait longer than nginx's idle keep-alive while
+        # other jobs drain. Reconnect and prove the cookie survives a new TLS connection.
+        c.conn.close()
         c.request("GET", downloads[i])
         c.request("GET", downloads[i - 1], status=404)
         assert c.api("GET", "/account/quota")["usage"]["active"] == 0
