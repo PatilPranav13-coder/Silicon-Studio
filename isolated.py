@@ -1,6 +1,7 @@
 """Docker job execution with no shared directories, socket or network."""
 
 import io, json, os, re, shutil, subprocess as sp, tarfile, time, uuid, threading
+from contextlib import contextmanager
 from pathlib import Path
 import pdks
 
@@ -45,6 +46,42 @@ def pack(items):
     return data.getvalue()
 
 
+_scope = threading.local()
+
+
+@contextmanager
+def job_scope(job_id):
+    _scope.job = job_id
+    try:
+        yield
+    finally:
+        del _scope.job
+
+
+def stop_orphan(job_id):
+    """Only touch worker containers carrying this interrupted run's private ID."""
+    try:
+        ids = sp.check_output(
+            ["docker", "ps", "-aq", "--filter", "label=studio.job=" + job_id],
+            text=True,
+            stderr=sp.DEVNULL,
+            timeout=8,
+        ).split()
+        if ids:
+            sp.run(
+                ["docker", "rm", "-f", *ids],
+                timeout=15,
+                capture_output=True,
+                check=True,
+            )
+    except (OSError, sp.SubprocessError):
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "Could not check containers for interrupted run %s", job_id
+        )
+
+
 def job(
     image,
     items,
@@ -65,6 +102,8 @@ def job(
         "-i",
         "--rm",
         "--pull=never",
+        "--label",
+        "studio.job=" + getattr(_scope, "job", token),
         "--name",
         token,
         "--network",

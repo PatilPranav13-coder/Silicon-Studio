@@ -2,16 +2,18 @@
 
 Silicon Studio is a local workbench for designing digital chips. Write Verilog or SystemVerilog, simulate a testbench, inspect synthesized circuits, and take a design through placement, routing and GDSII export. The repository includes a [PWM controller](examples/pwm) and [Ember-8 processor](examples/ember) with testbenches.
 
-**Development preview for one trusted user.** Keep the API and frontend on loopback. The server has no authentication or per-user project isolation. Use trusted designs only. The experimental physical checks do not establish manufacturing approval.
+**Local development preview.** Accounts have private projects, run history, downloads and resource quotas. Keep both servers on loopback. Use trusted designs only. The experimental physical checks do not establish manufacturing approval.
 
 ## Get started
 
 1. On Linux x86-64 with Node 24, Python 3.12 and Docker, run `./setup.sh`. See [local setup](DEVELOPMENT.md) for the Landlock alternative and the extra workers for Sandbox and Physical.
-2. Start the API and frontend in separate terminals using the commands printed by setup. Open [localhost on port 3000](http://localhost:3000) and choose the 4-bit Counter or **New**.
+2. Start the API and frontend in separate terminals using the commands printed by setup. Open [localhost on port 3000](http://localhost:3000) and create an account. An empty workspace opens the 4-bit Counter.
 3. Edit the design and testbench, set both module names, then choose **Verify**, **Run** and **Synthesize**. Select a history entry for its output and console log. Click the timing plot to sample hexadecimal values.
 4. Choose **New**, enter a name and select **Ember-8** or **PWM controller**. Each template copies the checked-in sources, testbench and settings into an independent project. Run Ember-8 and check Console for `PASS Ember sum=55 final=18`. See the [test report](EMBER.md).
 
 **Ctrl S** saves, **Ctrl K** searches commands and **Ctrl Enter** simulates. The workspace marks results from earlier design revisions after edits.
+
+**Upgrading an existing store?** Existing designs stay private until the operator assigns each one to an account. See [accounts, migration, quotas and job recovery](ACCOUNTS.md) before upgrading. Sign in to see your projects or retry an interrupted run.
 
 [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) · [PWM design review](REVIEW.md)
 

@@ -82,7 +82,8 @@ def test_chip_readback(checks, monkeypatch):
 
     runs = [
         f
-        for f in Path("projects").glob("*/*/signoff.json")
+        for pattern in ("*/*/signoff.json", "users/*/*/*/signoff.json")
+        for f in api.root.glob(pattern)
         if json.loads((f.parent / "source.json").read_text())["top"] == "ember"
         and not json.loads(f.read_text()).get("active")
     ]

@@ -1,19 +1,15 @@
 import time
 import pytest
-from fastapi.testclient import TestClient
 import api
 from demo import demo
 
-c = TestClient(api.app, base_url="http://127.0.0.1:8010")
-
 
 @pytest.fixture
-def project(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "root", tmp_path)
+def project(c):
     return c.put("/api/new", json=demo).json()
 
 
-def test_roundtrip(project):
+def test_roundtrip(c, project):
     assert c.get("/api/" + project).json()["project"]["files"] == demo["files"]
     assert c.post("/api/" + project + "/shell", json=demo).status_code == 400
     for f in [{"../x.v": ""}, {"x.v": " " * 256001}]:
@@ -24,7 +20,7 @@ def test_roundtrip(project):
     "action,invalid",
     [("Run", False), ("Verify", True), ("Synthesize", False), ("Synthesize", True)],
 )
-def test_flow(project, action, invalid):
+def test_flow(c, project, action, invalid):
     data = (
         demo
         if not invalid
@@ -33,7 +29,7 @@ def test_flow(project, action, invalid):
     job = c.post("/api/" + project + "/" + action, json=data).json()["id"]
     for _ in range(500):
         run = c.get("/api/" + project).json()["runs"][0]
-        if run["status"] != "Running":
+        if run["status"] not in ("Queued", "Running"):
             break
         time.sleep(0.25)
     path = f"/api/{project}/{job}/"
@@ -61,7 +57,7 @@ def test_verify_checks_testbench(tmp_path):
         api.commands("Run", p)
 
 
-def test_clock_inputs():
+def test_clock_inputs(c):
     for config in [{"clock": "bad port"}, {"period": 0}, {"period": -1}]:
         assert c.put("/api/new", json={**demo, **config}).status_code == 422
 
@@ -73,7 +69,7 @@ def test_missing_library(tmp_path, monkeypatch):
     assert "revision" in api.technology.validate(api.env)
 
 
-def test_canvas_validation():
+def test_canvas_validation(c):
     pin = dict(id="in0", kind="Input", x=20, y=10, pins=[])
     out = dict(id="out0", kind="Output", x=160, y=10, pins=["in0"])
     assert len(api.Project(**demo, schematic=[pin, out]).schematic) == 2
@@ -135,7 +131,7 @@ def test_no_implicit_unprotected_fallback(monkeypatch):
     assert worker.select()[:2] == ("docker", "test-image")
 
 
-def test_trusted_local_warning_metadata(monkeypatch):
+def test_trusted_local_warning_metadata(c, monkeypatch):
     monkeypatch.setattr(api.native_worker, "mode", "trusted")
     monkeypatch.setattr(api.isolated, "image_id", lambda _: "")
     assert c.get("/api").json()["trustedLocal"] is True

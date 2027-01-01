@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+from browser_login import sign_in
 from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as s:
@@ -11,6 +12,7 @@ with sync_playwright() as s:
     errors = []
     p.on("pageerror", lambda e: (errors.append(e), print("error", e)))
     p.goto("http://localhost:3000")
+    sign_in(p)
 
     def click(v):
         p.get_by_role("button", name=v, exact=True).click()

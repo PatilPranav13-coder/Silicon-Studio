@@ -1,3 +1,4 @@
+from browser_login import sign_in
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as s:
@@ -5,6 +6,7 @@ with sync_playwright() as s:
     p = b.new_page(viewport={"width": 1440, "height": 900})
     p.on("pageerror", lambda e: print(e))
     p.goto("http://localhost:3000", timeout=90000)
+    sign_in(p)
     p.wait_for_timeout(4000)
     print(p.locator("body").inner_text()[:650], flush=True)
     p.screenshot(path="/tmp/ui.png")

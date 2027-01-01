@@ -20,23 +20,20 @@ export type Job = {
   stage?: string;
   review?: boolean;
   started?: number;
+  submitted?: number;
   action: string;
   id: string;
   status: string;
 };
-export async function api(path = "", body?: Project, method = "PUT") {
-  const r = await fetch(
-    "/api" + path,
-    body
-      ? {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  if (!r.ok) throw Error(await r.text());
-  return r.json();
+type Counts = {
+  projects: number;
+  bytes: number;
+  active: number;
+  hourly: number;
+};
+export type Quota = { usage: Counts; limits: Counts };
+export function pendingJob(job: Job) {
+  return job.status === "Queued" || job.status === "Running";
 }
 export function signature(project: Project) {
   return JSON.stringify([
@@ -56,6 +53,8 @@ export type Metrics = {
   report: string;
 };
 export type Catalog = {
+  admin: boolean;
+  quota: Quota;
   execution: "trusted" | "landlock" | "docker" | "unavailable";
   trustedLocal: boolean;
   projects: Record<string, string>;

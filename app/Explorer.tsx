@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import {
   Boxes,
   History,
@@ -17,6 +18,7 @@ export default function Explorer({
   add,
   select,
   inspect,
+  retry,
 }: {
   p: Project;
   file: string;
@@ -25,6 +27,7 @@ export default function Explorer({
   add: (test: boolean) => void;
   select: (filename: string) => void;
   inspect: (job: Job) => void;
+  retry: (job: Job) => void;
 }) {
   const files = Object.keys(p.files);
   return (
@@ -82,37 +85,48 @@ export default function Explorer({
         Run history
       </h3>
       {jobs.map((j) => (
-        <button
-          disabled={busy}
-          title={
-            (j.started
-              ? new Date(j.started * 1000).toLocaleString() + " · "
-              : "") + j.id
-          }
-          key={j.id}
-          onClick={() => inspect(j)}
-        >
-          {j.layout
-            ? "Gates"
-            : j.tapeout
-              ? "Active I/O"
-              : j.signoff
-                ? "Signoff"
-                : j.action}
-          {j.pdk ? " · " + j.pdk : ""}
-          <small
-            style={{
-              color:
-                j.status === "Failed"
-                  ? "salmon"
-                  : j.review
-                    ? "orange"
-                    : "var(--accent)",
-            }}
+        <Fragment key={j.id}>
+          <button
+            disabled={busy}
+            title={
+              (j.started
+                ? new Date(j.started * 1000).toLocaleString() + " · "
+                : "") + j.id
+            }
+            onClick={() => inspect(j)}
           >
-            {j.review ? "Review" : j.status}
-          </small>
-        </button>
+            {j.layout
+              ? "Gates"
+              : j.tapeout
+                ? "Active I/O"
+                : j.signoff
+                  ? "Signoff"
+                  : j.action}
+            {j.pdk ? " · " + j.pdk : ""}
+            <small
+              style={{
+                color:
+                  j.status === "Failed" || j.status === "Interrupted"
+                    ? "salmon"
+                    : j.review
+                      ? "orange"
+                      : "var(--accent)",
+              }}
+            >
+              {j.review ? "Review" : j.status}
+            </small>
+          </button>
+          {(j.status === "Interrupted" || j.status === "Failed") && (
+            <button
+              className="retry-run"
+              disabled={busy}
+              onClick={() => retry(j)}
+              title="Run the saved inputs without replacing current edits"
+            >
+              Retry {j.action} · {j.id.slice(0, 6)}
+            </button>
+          )}
+        </Fragment>
       ))}
     </aside>
   );

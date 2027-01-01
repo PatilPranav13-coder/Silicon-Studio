@@ -1,4 +1,6 @@
-import { api, type Catalog } from "./studio";
+import { useState } from "react";
+import { useAccount } from "./Account";
+import { type Catalog } from "./studio";
 export default function ProjectDialog({
   dialog,
   close,
@@ -22,6 +24,8 @@ export default function ProjectDialog({
   busy: boolean;
   fail: (error: unknown) => void;
 }) {
+  const { api } = useAccount();
+  const [error, setError] = useState("");
   return (
     <div className="overlay" onClick={() => close()}>
       <div role="dialog" onClick={(e) => e.stopPropagation()}>
@@ -34,25 +38,31 @@ export default function ProjectDialog({
             onSubmit={async (e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);
-              await save();
-              await open(
-                await api("/new", {
-                  ...(info.examples[String(data.get("template"))] ?? info.demo),
-                  name: String(data.get("name")),
-                  ...(data.get("template") === "Blank"
-                    ? {
-                        files: {
-                          "design.v": "module design ();\nendmodule",
-                        },
-                        top: "design",
-                        tests: [],
-                      }
-                    : {}),
-                }),
-              );
-              close();
+              try {
+                await save();
+                await open(
+                  await api("/new", {
+                    ...(info.examples[String(data.get("template"))] ??
+                      info.demo),
+                    name: String(data.get("name")),
+                    ...(data.get("template") === "Blank"
+                      ? {
+                          files: {
+                            "design.v": "module design ();\nendmodule",
+                          },
+                          top: "design",
+                          tests: [],
+                        }
+                      : {}),
+                  }),
+                );
+                close();
+              } catch (err) {
+                setError(String(err));
+              }
             }}
           >
+            {error && <p role="alert">{error}</p>}
             <input
               autoFocus
               required

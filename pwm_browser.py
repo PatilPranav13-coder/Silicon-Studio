@@ -1,4 +1,5 @@
 from pathlib import Path
+from browser_login import sign_in
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as s:
@@ -6,6 +7,7 @@ with sync_playwright() as s:
     page = browser.new_page(viewport={"width": 1440, "height": 960})
     page.on("pageerror", lambda e: print(e))
     page.goto("http://localhost:3000")
+    sign_in(page)
 
     def click(name):
         page.get_by_role("button", name=name, exact=True).click()

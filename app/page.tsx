@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import {
   Cpu,
+  UserRound,
   FolderOpen,
   Save,
   Plus,
@@ -24,7 +25,7 @@ import { Physical } from "./Physical";
 import { Sandbox } from "./Sandbox";
 import { type Layout, revision } from "./physicalModel";
 import {
-  api,
+  pendingJob,
   signature,
   type Project,
   type Job,
@@ -36,7 +37,18 @@ import Explorer from "./Explorer";
 import Properties from "./Properties";
 import Results from "./Results";
 import ProjectDialog from "./ProjectDialog";
-export default function Studio() {
+import { AccountGate, AccountMenu, useAccount } from "./Account";
+export default function Page() {
+  return (
+    <AccountGate>
+      <Studio />
+    </AccountGate>
+  );
+}
+
+function Studio() {
+  const { api, session, signOut } = useAccount();
+  const projectKey = "studio-project-" + session.id;
   const [p, set] = useState<Project>(),
     [key, K] = useState(""),
     [file, F] = useState(""),
@@ -79,7 +91,7 @@ export default function Studio() {
     show(false);
     go(undefined);
     K(id);
-    localStorage.project = id;
+    sessionStorage.setItem(projectKey, id);
     set(project);
     F(Object.keys(project.files)[0]);
     J(runs);
@@ -97,23 +109,24 @@ export default function Studio() {
       );
       if (j && g === generation.current) await inspect(j, id, false);
     }
-    const live = runs.find((j: Job) => j.status === "Running");
-    if (live && g === generation.current) {
+    if (runs.some(pendingJob) && g === generation.current) {
       B(true);
       try {
-        let job = live;
-        while (job.status === "Running" && g === generation.current) {
-          const path = "/" + id + "/" + job.id + "/";
-          job = JSON.parse(await api(path + "run.json"));
-          stage(job.stage || "Running");
-          G(await api(path + "tail"));
-          if (job.status === "Running")
-            await new Promise((r) => setTimeout(r, 1500));
+        // There may be more than one job waiting when this project reopens.
+        let current: Job[] = runs;
+        while (current.some(pendingJob) && g === generation.current) {
+          const live =
+            current.find((j) => j.status === "Running") ??
+            current.find(pendingJob)!;
+          stage(live.stage || live.status);
+          G(await api("/" + id + "/" + live.id + "/tail"));
+          await new Promise((r) => setTimeout(r, 1000));
+          current = (await api("/" + id)).runs;
+          if (g !== generation.current) return;
+          J(current);
         }
-        if (g === generation.current) {
-          J(runs.map((r: Job) => (r.id === job.id ? job : r)));
-          await inspect(job, id, true);
-        }
+        if (current[0] && g === generation.current)
+          await inspect(current[0], id, true);
       } finally {
         if (g === generation.current) B(false);
       }
@@ -214,10 +227,12 @@ export default function Studio() {
     S("Error");
   }
   useEffect(() => {
+    let cancelled = false;
     api()
       .then(async (data) => {
+        if (cancelled) return;
         I(data);
-        const id = localStorage.project;
+        const id = sessionStorage.getItem(projectKey) || "";
         await open(
           data.projects[id]
             ? id
@@ -225,6 +240,10 @@ export default function Studio() {
         );
       })
       .catch(fail);
+    return () => {
+      cancelled = true;
+      generation.current++;
+    };
   }, []);
   async function save() {
     if (p) {
@@ -240,24 +259,30 @@ export default function Studio() {
       return () => clearTimeout(t);
     }
   }, [p, status]);
-  async function run(action: string, gateId?: string) {
+  async function run(action: string, gateId?: string, retry?: Job) {
     record("");
     stage("Queued");
     B(true);
     P("Console");
     G(action + " in progress…");
     try {
-      if (action === "Run" && !p?.tests.length) {
+      if (!retry && action === "Run" && !p?.tests.length) {
         G("Add a testbench under Testbenches before running simulation.");
         return;
       }
       await pending.current;
-      let job = await api(
-        "/" + key + "/" + action + (gateId ? "?layout=" + gateId : ""),
-        p,
-        "POST",
-      );
-      while (job.status === "Running") {
+      let job = retry
+        ? await api(
+            "/jobs/" + key + "/" + retry.id + "/retry",
+            undefined,
+            "POST",
+          )
+        : await api(
+            "/" + key + "/" + action + (gateId ? "?layout=" + gateId : ""),
+            p,
+            "POST",
+          );
+      while (pendingJob(job)) {
         await new Promise((r) => setTimeout(r, 800));
         const path = "/" + key + "/" + job.id + "/";
         job = JSON.parse(await api(path + "run.json"));
@@ -343,7 +368,13 @@ export default function Studio() {
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
   });
-  if (!p) return <p>{log || "Opening Silicon Studio…"}</p>;
+  if (!p)
+    return (
+      <main className="account-page">
+        <p>{log || "Opening Silicon Studio…"}</p>
+        {log && <button onClick={signOut}>Sign out</button>}
+      </main>
+    );
   const problems = diagnostics(log);
   const outdated = !!logSource && logSource !== signature(p);
   const files = Object.keys(p.files);
@@ -382,9 +413,9 @@ export default function Studio() {
     <main className={light ? "light" : ""}>
       {info.trustedLocal && (
         <div className="safety-warning" role="alert">
-          <strong>File protection is off (TRUSTED_LOCAL=1).</strong> HDL tools
-          can read and change your files. Stop the API and restart it with the
-          flag unset.
+          <strong>File protection is off (TRUSTED_LOCAL=1).</strong> Native jobs
+          are blocked to protect account files. Restart the API with the flag
+          unset.
         </div>
       )}
       {info.execution === "unavailable" && (
@@ -414,6 +445,21 @@ export default function Studio() {
         </button>
         <button title="Toggle theme" onClick={commands["Toggle theme"]}>
           <Sun />
+        </button>
+        <button
+          aria-label={"Account for " + session.username}
+          onClick={async () => {
+            try {
+              const quota = await api("/account/quota");
+              I((old) => ({ ...old!, quota }));
+              D("Account");
+            } catch (e) {
+              fail(e);
+            }
+          }}
+        >
+          <UserRound />
+          {session.username}
         </button>
       </header>
       <nav>
@@ -452,6 +498,7 @@ export default function Studio() {
           add={add}
           select={selectFile}
           inspect={(j) => inspect(j).catch(fail)}
+          retry={(job) => run(job.action, undefined, job)}
         />
         <section className={mode === "Physical" ? "center fab" : "center"}>
           <div className="tabs">
@@ -592,19 +639,67 @@ export default function Studio() {
         <span className="grow" /> {file} &nbsp; · &nbsp; UTF-8 &nbsp; · &nbsp;{" "}
         {jobs.length} runs
       </footer>
-      {dialog && (
-        <ProjectDialog
-          dialog={dialog}
-          close={() => D("")}
-          info={info}
-          save={save}
-          open={open}
-          commands={commands}
-          query={query}
-          setQuery={Q}
+      {dialog === "Account" ? (
+        <AccountMenu
+          quota={info.quota}
+          name={p.name}
           busy={busy}
-          fail={fail}
+          close={() => D("")}
+          leave={async () => {
+            await pending.current;
+            if (status === "Unsaved" || status === "Error") {
+              try {
+                await save();
+              } catch {
+                if (
+                  !confirm("Save failed. Discard unsaved changes and sign out?")
+                )
+                  return;
+              }
+            }
+            await signOut();
+          }}
+          jobs={jobs}
+          removeRun={async (id) => {
+            await api("/" + key + "/" + id, undefined, "DELETE");
+            // A quota failure can leave unsaved edits. Keep the editor mounted.
+            generation.current++;
+            J((prev) => prev.filter((job) => job.id !== id));
+            M(undefined);
+            setLayout(undefined);
+            R(undefined);
+            W("");
+            origin("");
+            N("");
+            G("");
+            record("");
+            snapshot({});
+            show(false);
+            screen("");
+            D("");
+          }}
+          remove={async () => {
+            await pending.current;
+            await api("/" + key, undefined, "DELETE");
+            sessionStorage.removeItem(projectKey);
+            window.location.reload();
+          }}
         />
+      ) : (
+        dialog && (
+          <ProjectDialog
+            dialog={dialog}
+            close={() => D("")}
+            info={info}
+            save={save}
+            open={open}
+            commands={commands}
+            query={query}
+            setQuery={Q}
+            busy={busy}
+            fail={fail}
+          />
+        )
       )}
     </main>
   );

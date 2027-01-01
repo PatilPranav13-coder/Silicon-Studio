@@ -33,5 +33,10 @@ jobs:
         run: npm run build
       - name: Backend tests and protected HDL jobs
         run: .venv/bin/python -m pytest -q -rs
-      - name: Check the running Next.js proxy and API
-        run: .venv/bin/python scripts/check-local-access.py
+      - name: Check access and run two browser accounts against the production build
+        run: .venv/bin/python scripts/check-local-access.py --accounts
+      - name: Interrupt a Docker job and check queue recovery
+        run: |
+          if [[ $(.venv/bin/python -c 'import native_worker; print(native_worker.mode)') == docker ]]; then
+            .venv/bin/python scripts/check-recovery.py
+          fi

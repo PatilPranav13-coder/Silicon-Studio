@@ -72,13 +72,14 @@ mode, image, versions = select()
 if mode == "trusted":
     import logging
 
-    env["TRUSTED_LOCAL"] = "1"
     logging.getLogger("uvicorn.error").warning(
-        "TRUSTED_LOCAL=1 disables filesystem protection. HDL can read and modify your files."
+        "TRUSTED_LOCAL=1 is unsafe. Native HDL jobs are disabled until it is unset."
     )
 
 
 def execute(tmp, commands, outputs, log):
+    if mode == "trusted":
+        raise ValueError("TRUSTED_LOCAL execution is disabled for account workspaces.")
     if mode == "unavailable":
         raise ValueError(
             "No protected HDL runner available. Run ./setup.sh and restart the API."

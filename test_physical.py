@@ -2,18 +2,14 @@ from pathlib import Path
 import json, os, time, pytest
 import api, isolated, pdks
 from demo import demo
-from fastapi.testclient import TestClient
-
-c = TestClient(api.app, base_url="http://127.0.0.1:8010")
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "root", tmp_path)
+def store(c):
     return c.put("/api/new", json=demo).json()
 
 
-def test_physical_limits(store):
+def test_physical_limits(c, store):
     for fields in (
         {"pdk": "../bad"},
         {"width": 36},
@@ -59,22 +55,22 @@ def test_registry_tampering(tmp_path, monkeypatch):
         pdks.payload(key)
 
 
-def launch(store, action, data, timeout=60):
+def launch(c, store, action, data, timeout=60):
     url = "/api/" + store + "/"
     job = c.post(url + action, json=data).json()
     root = url + job["id"] + "/"
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         job = json.loads(c.get(root + "run.json").json())
-        if job["status"] != "Running":
+        if job["status"] not in ("Queued", "Running"):
             return job, root
         time.sleep(0.3)
     raise AssertionError("Timeout")
 
 
-def test_fail_closed(store, monkeypatch):
+def test_fail_closed(c, store, monkeypatch):
     monkeypatch.setattr(isolated, "image_id", lambda name: "")
-    job, path = launch(store, "Sandbox", demo)
+    job, path = launch(c, store, "Sandbox", demo)
     assert job["status"] == "Failed" and "unavailable" in c.get(path + "log").json()
 
 
@@ -94,8 +90,8 @@ def test_fail_closed(store, monkeypatch):
         ("module studio_tb; bad statement", False),
     ],
 )
-def test_icarus(store, bench, ok):
-    job, path = launch(store, "Sandbox", dict(demo, sandbox=bench))
+def test_icarus(c, store, bench, ok):
+    job, path = launch(c, store, "Sandbox", dict(demo, sandbox=bench))
     assert (job["status"] == "Passed") == ok, c.get(path + "log").json()
     if not bench:
         assert "count" in c.get(path + "trace.vcd").json()
@@ -106,12 +102,12 @@ def test_icarus(store, bench, ok):
     os.getenv("RUN_GDS") != "1", reason="Set RUN_GDS=1 for full integration"
 )
 @pytest.mark.parametrize("kit", ["nangate45", "sky130hd"])
-def test_ember(store, kit):
+def test_ember(c, store, kit):
     from klayout import db
 
     sources = {f.name: f.read_text() for f in Path("examples/ember").glob("*")}
     data = dict(demo, files=sources, top="ember", physical={"pdk": kit})
-    job, path = launch(store, "Physical", data, 650)
+    job, path = launch(c, store, "Physical", data, 650)
     assert job["status"] == "Passed", c.get(path + "log").json()[-2000:]
     gds = c.get(path.replace("/api/", "/api/download/") + "final.gds")
     layout = db.Layout()
@@ -124,7 +120,7 @@ def test_ember(store, kit):
     assert report["stages"]["final"]["width"] == pytest.approx(
         layout.top_cell().dbbox().width()
     )
-    tested, path = launch(store, "Sandbox?layout=" + job["id"], data, 150)
+    tested, path = launch(c, store, "Sandbox?layout=" + job["id"], data, 150)
     log = c.get(path + "log").json()
     assert tested["status"] == "Passed" and "PASS Ember sum=55 final=18" in log, log
 
@@ -132,7 +128,7 @@ def test_ember(store, kit):
 @pytest.mark.skipif(
     os.getenv("RUN_GDS") != "1", reason="Set RUN_GDS=1 for full integration"
 )
-def test_combinational(store):
+def test_combinational(c, store):
     data = dict(
         demo,
         files={
@@ -142,7 +138,7 @@ def test_combinational(store):
         top="adder",
         physical={"clocked": False, "width": 42, "height": 38},
     )
-    job, path = launch(store, "Physical", data, 650)
+    job, path = launch(c, store, "Physical", data, 650)
     assert job["status"] == "Passed", c.get(path + "log").json()[-2000:]
     report = json.loads(c.get(path + "layout.json").json())
     assert report["stats"]["setup"] is None
@@ -150,7 +146,7 @@ def test_combinational(store):
     assert report["stages"]["final"]["height"] == 46
 
 
-def test_private_profile(tmp_path, monkeypatch):
+def test_private_profile(c, tmp_path, monkeypatch):
     import copy
 
     src = pdks.folder("nangate45")

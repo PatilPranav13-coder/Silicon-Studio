@@ -709,3 +709,121 @@ nav {
   border-bottom: 1px solid #ffac61;
   line-height: 1.5;
 }
+
+main.account-page {
+  min-width: 0;
+  min-height: 100dvh;
+  height: auto;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 16px;
+  background:
+    radial-gradient(ellipse at 50% 20%, #17433958, transparent 61%),
+    radial-gradient(#33404d88 0.9px, transparent 1px) center / 22px 22px,
+    #0c111a;
+}
+.account-box {
+  width: min(100%, 400px);
+  background: var(--pane);
+  border: 1px solid #344257;
+  border-radius: 14px;
+  padding: 32px;
+  box-shadow: 0 20px 80px #0006;
+}
+.account-brand,
+.local-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-brand {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.account-box h1 {
+  font-size: 25px;
+  margin: 32px 0 8px;
+  letter-spacing: -0.6px;
+}
+.account-box p,
+.account-menu p {
+  color: var(--muted);
+  margin: 0 0 22px;
+  line-height: 1.5;
+}
+.account-box label {
+  margin: 0 0 16px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--text);
+}
+.account-box input {
+  font: inherit;
+  padding: 12px;
+}
+.account-box input:focus {
+  outline: 1px solid var(--accent);
+}
+.account-box button,
+.account-menu > button {
+  width: 100%;
+  justify-content: center;
+  padding: 11px;
+}
+.account-box .account-hint {
+  margin-top: -8px;
+  font-size: 12px;
+}
+.account-box .account-error,
+.account-menu .account-error,
+.account-menu .remove-project {
+  color: #ff9a89;
+}
+.switch-account {
+  margin: 6px 0 14px;
+  color: var(--accent);
+}
+.local-note {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  justify-content: center;
+}
+.account-menu h4 {
+  text-transform: none;
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.usage-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-bottom: 18px;
+  gap: 7px;
+}
+.usage-row progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+  grid-column: 1/-1;
+}
+.account-menu .remove-project {
+  margin: 10px 0;
+}
+aside .retry-run {
+  color: var(--accent);
+  font-size: 12px;
+  margin: -4px 0 5px;
+}
+
+.clear-run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clear-run select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}

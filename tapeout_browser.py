@@ -1,5 +1,6 @@
 """Exercise a local Studio with the completed active Ember project selected."""
 
+from browser_login import sign_in
 from playwright.sync_api import sync_playwright, expect
 from pathlib import Path
 import hashlib, json
@@ -11,6 +12,7 @@ with sync_playwright() as playwright:
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.set_default_timeout(110000)
     p.goto("http://127.0.0.1:3000")
+    sign_in(p)
     p.locator("header").get_by_text("Ember-8").wait_for()
     p.locator("nav").get_by_role("button", name="Physical", exact=True).click()
 

@@ -12,9 +12,9 @@ Start the API in one terminal and the UI in another.
 
     npm run dev
 
-Visit [Studio](http://127.0.0.1:3000) or the [API docs](http://127.0.0.1:8010/docs). For a production build on loopback, run `npm run build` and `npm start`. Both servers accept only localhost, 127.0.0.1 or IPv6 loopback authorities on their respective fixed ports. Use plain HTTP on the same origin. Requests with a foreign Origin, an opaque origin or cross-site Fetch Metadata are denied. Non-browser clients without Origin must still use an approved Host. No user authentication is provided. Keep both services private and use trusted HDL.
+Visit [Studio](http://127.0.0.1:3000) and create an account. See [account setup and migration](ACCOUNTS.md) for older projects and administrator access. For a production build on loopback, run `npm run build` and `npm start`. Both servers accept only localhost, 127.0.0.1 or IPv6 loopback authorities on their respective fixed ports. Use plain HTTP on the same origin. Requests with a foreign Origin, an opaque origin or cross-site Fetch Metadata are denied. Non-browser clients without Origin must still use an approved Host. Sign in before accessing the API. Keep both services private and use trusted HDL.
 
-**Leave TRUSTED_LOCAL unset.** Setting it to 1 explicitly disables native file protection and can let HDL read or modify your files. The UI and API startup log warn when it is active. Stop the API, unset the flag and restart. If neither protected runner works, native jobs fail closed. Check Docker access, rerun setup and restart the API.
+**Leave TRUSTED_LOCAL unset.** Setting it to 1 requests an unsafe runner. Studio refuses native jobs in that mode. The UI and API startup log warn when it is active. Stop the API, unset the flag and restart. If neither protected runner works, native jobs fail closed. Check Docker access, rerun setup and restart the API.
 
 ## Tests and examples
 
@@ -23,14 +23,14 @@ Activate the environment with `source .venv/bin/activate` before the remaining P
     npm test
     npm run build
     python -m pytest -q -rs
-    python scripts/check-local-access.py
+    python scripts/check-local-access.py --accounts
     python scripts/check-local-access.py --dev
 
-The live HTTP checks launch both servers with a temporary store. The backend suite runs actual protected Verilator and Yosys jobs. Optional tests require the separately installed workers, process kits or local results described below. CI builds and tests a clean checkout on Ubuntu.
+The live HTTP checks launch both servers with a temporary store. The optional `--accounts` flag uses Chromium or Google Chrome to test two concurrent accounts, independent Verify jobs, private downloads, quotas, deletion and sign-in. With the Docker compiler, run `python scripts/check-recovery.py` to kill a disposable API mid-run and check queue recovery and snapshot retry. The backend suite runs actual protected Verilator and Yosys jobs. Optional tests require the separately installed workers, process kits or local results described below. CI builds and tests a clean checkout on Ubuntu.
 
 The **New** dialog offers Ember-8 and PWM controller from [examples](examples). Each starts a fresh project with the HDL, testbench and settings. Simulations that exit cleanly without `trace.vcd` open Console. Add `$dumpfile("trace.vcd")` and `$dumpvars(0, tb)` to a bench named `tb` for waveforms.
 
-Browser regressions use `/usr/bin/chromium` and both running servers. Start the API with a disposable empty `STORE` for each workflow. Run `python verify.py` on that same store before `python smoke.py` to populate counter results. Smoke tests assume the default counter is the first project.
+Browser regressions use `/usr/bin/chromium` and both running servers. Start the API with a disposable empty `STORE` for each workflow. Most scripts register a disposable account automatically. For tests that reuse a project, set `STUDIO_TEST_USER` and `STUDIO_TEST_PASSWORD` in the test shell to sign in to the appropriate disposable account. For the counter smoke test, create an empty test account with `python accounts.py create smoke` before starting the API. Set those two variables, run `python verify.py` and then `python smoke.py` against the same API. Keep credentials out of source control.
 
 Run `python safety_browser.py` against the protected API and a disposable store to create Ember-8, remove the VCD statements, and check the Console and the warning banner. The test mocks the mode in the browser and leaves the worker protected.
 
@@ -50,7 +50,7 @@ The optional Docker workers have independent installation scripts. Tested with x
     python pdks.py validate nangate45
     python pdks.py validate sky130hd
 
-Restart the API after provisioning. Both Docker tools are independent of the native Landlock guard. They refuse to run if their image is unavailable. Run the app on loopback for one local user. Do not give public services access to the Docker socket. Projects and run outputs are generated locally under `STORE` (default `projects/`).
+Restart the API after provisioning. Both Docker tools are independent of the native Landlock guard. They refuse to run if their image is unavailable. Keep the app on loopback and restrict registration for shared workstations. Do not give public services access to the Docker socket. User projects and run outputs live under `STORE/users/<owner>/<project>/` (default store `projects/`).
 
 Run the integration suite on a configured machine with the repository examples only.
 

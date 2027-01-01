@@ -1,6 +1,7 @@
 """Browser boundary for a loopback-only API. Local processes still need trust."""
 
-from fastapi import Request
+from fastapi import Request, HTTPException
+from auth_routes import authorize
 from fastapi.responses import JSONResponse
 
 LOOPBACK = ("localhost", "127.0.0.1", "[::1]")
@@ -28,8 +29,47 @@ def allowed(request: Request) -> bool:
 async def local_only(request: Request, call_next):
     if not allowed(request):
         return JSONResponse({"detail": "Local requests only"}, status_code=403)
-    response = await call_next(request)
+    try:
+        await authorize(request)
+        response = await call_next(request)
+    except HTTPException as error:
+        response = JSONResponse({"detail": error.detail}, status_code=error.status_code)
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+class RequestSizeLimit:
+    """Bound JSON before parsing, including streaming requests without a declared length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] not in ("PUT", "POST"):
+            return await self.app(scope, receive, send)
+        limit = 4096 if scope["path"].startswith("/api/auth/") else 2 * 1024**2
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message["body"]
+            if len(body) + len(chunk) > limit:
+                response = JSONResponse(
+                    {"detail": "Request body too large"}, status_code=413
+                )
+                return await response(scope, receive, send)
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        async def replay():
+            nonlocal body
+            if body is None:
+                return await receive()
+            data, body = bytes(body), None
+            return {"type": "http.request", "body": data, "more_body": False}
+
+        await self.app(scope, replay, send)

@@ -1,24 +1,46 @@
-import json, os, re, shutil, subprocess as sp, tempfile, uuid
+import json, re, shutil, subprocess as sp, tempfile
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, HTTPException
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 from demo import demo, examples
-from local_access import local_only
-import technology, isolated, pdks, time, native_worker
+from local_access import local_only, RequestSizeLimit
+import technology, isolated, pdks, native_worker
 from native_worker import env, versions
 from fastapi.responses import FileResponse
-from threading import BoundedSemaphore
+from accounts import STORE, exclusive_store
+from workspace import Workspace, save, load, folder, directories, history
+from auth_routes import router as auth_router
 
-slots = BoundedSemaphore(4)
+root = STORE
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app):
+    with exclusive_store(root):
+        workspace = Workspace(root, work)
+        app.state.workspace = workspace
+        try:
+            yield
+        finally:
+            workspace.close()
+
+
+app = FastAPI(
+    lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json"
+)
+app.add_middleware(RequestSizeLimit)
 app.middleware("http")(local_only)
-pool = ThreadPoolExecutor(2)
-base = Path(__file__).parent.resolve()
-root = Path(os.getenv("STORE", base / "projects")).resolve()
-root.mkdir(exist_ok=True)
+app.include_router(auth_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_data(request, exc):
+    # Never echo a password, HDL body or parser input back to a client.
+    return JSONResponse({"detail": exc.errors()[0]["msg"]}, status_code=422)
 
 
 class Gate(BaseModel):
@@ -81,7 +103,7 @@ class Project(BaseModel):
     top: str = Field(pattern=r"^[A-Za-z_]\w{0,63}$")
     bench: str = Field(pattern=r"^[A-Za-z_]\w{0,63}$")
     files: dict[str, str] = Field(min_length=1, max_length=50)
-    tests: list[str]
+    tests: list[str] = Field(max_length=50)
     version: int = 1
     clock: str = Field(default="clk", pattern=r"^[A-Za-z_][A-Za-z_0-9]{0,63}$")
     period: float = Field(default=10, ge=0.01, le=100000, allow_inf_nan=False)
@@ -107,25 +129,28 @@ class Project(BaseModel):
         return self
 
 
-def save(path, data):
-    tmp = path.with_name(uuid.uuid4().hex + ".tmp")
-    tmp.write_text(json.dumps(data))
-    tmp.replace(path)
+def owner(request):
+    return request.app.state.workspace, request.state.user.id
 
 
-def folder(parent, key):
-    if not re.fullmatch("[a-f0-9]{32}", key) or not (parent / key).is_dir():
-        raise HTTPException(404)
-    return parent / key
+@app.get("/api/account/quota")
+def quota(request: Request):
+    store, uid = owner(request)
+    return store.quota(uid)
 
 
 @app.get("/api")
-def index():
+def index(request: Request):
+    store, uid = owner(request)
+    with store.lock:
+        projects = {
+            path.name: load(path / "project.json")["name"]
+            for path in store.projects(uid)
+        }
     return dict(
-        projects={
-            p.parent.name: json.loads(p.read_text())["name"]
-            for p in root.glob("*/project.json")
-        },
+        projects=projects,
+        admin=request.state.user.admin,
+        quota=store.quota(uid),
         demo=demo,
         examples=examples(),
         tools=versions,
@@ -141,37 +166,35 @@ def index():
 
 
 @app.put("/api/{key}")
-def write(key: str, p: Project):
-    if key == "new":
-        key = uuid.uuid4().hex
-        (root / key).mkdir()
-    save(folder(root, key) / "project.json", p.model_dump())
-    return key
+def write(request: Request, key: str, p: Project):
+    store, uid = owner(request)
+    return store.put(uid, key, p)
 
 
-def history(path):
-    item = json.loads(path.read_text())
-    if item["action"] == "Physical" and "pdk" not in item:
-        item["pdk"] = json.loads((path.parent / "source.json").read_text())["physical"][
-            "pdk"
-        ]
-    return item
+@app.delete("/api/{key}")
+@app.delete("/api/{key}/{job}")
+def remove(request: Request, key: str, job: str | None = None):
+    store, uid = owner(request)
+    store.remove(uid, key, job)
+    return {"deleted": True}
 
 
 @app.get("/api/{key}")
-def read(key: str):
-    d = folder(root, key)
-    return dict(
-        project=json.loads((d / "project.json").read_text()),
-        runs=[
-            history(f)
-            for f in sorted(
-                d.glob("*/run.json"),
-                key=lambda f: f.stat().st_mtime,
-                reverse=True,
-            )
-        ],
-    )
+def read(request: Request, key: str):
+    store, uid = owner(request)
+    with store.lock:
+        d = store.project(uid, key)
+        return dict(
+            project=load(d / "project.json"),
+            runs=[
+                history(job)
+                for job in sorted(
+                    directories(d, "run.json"),
+                    key=lambda j: (j / "run.json").stat().st_mtime,
+                    reverse=True,
+                )
+            ],
+        )
 
 
 def commands(action, p):
@@ -220,7 +243,7 @@ def commands(action, p):
 
 
 def native(d, p, r):
-    with tempfile.TemporaryDirectory() as tmp, (d / "log").open("wb") as log:
+    with tempfile.TemporaryDirectory(dir=d) as tmp, (d / "log").open("wb") as log:
         try:
             for f, s in p.files.items():
                 (Path(tmp) / f).write_text(s)
@@ -258,19 +281,19 @@ def native(d, p, r):
         except Exception as e:
             log.write(str(e).encode())
             r["status"] = "Failed"
-    save(d / "run.json", r)
 
 
-def work(d, p, r):
+def work(d, source, r):
     try:
+        p = Project.model_validate(source)
         if r["action"] not in ("Physical", "Sandbox"):
             native(d, p, r)
             return
-        with tempfile.TemporaryDirectory() as tmp, (d / "log").open("wb") as log:
+        with tempfile.TemporaryDirectory(dir=d) as tmp, (d / "log").open("wb") as log:
 
             def stage(label):
                 r["stage"] = label
-                save(d / "run.json", r)
+                save(d.parent / "run.json", r)
 
             stage("Starting isolated worker")
             physical = r["action"] == "Physical"
@@ -318,7 +341,7 @@ def work(d, p, r):
                 if r.get("layout"):
                     stage("Generating gate models")
                     src = isolated.gate_sources(
-                        p, src, folder(d.parent, r["layout"]), Path(tmp), log
+                        p, src, folder(d.parent.parent, r["layout"]), Path(tmp), log
                     )
                 stage("Compiling and simulating")
                 isolated.simulate(
@@ -338,14 +361,16 @@ def work(d, p, r):
         with (d / "log").open("ab") as output:
             output.write(("\n" + str(e) + "\n").encode())
         r["status"] = "Failed"
-    finally:
-        r["ended"] = time.time()
-        save(d / "run.json", r)
-        slots.release()
 
 
 @app.post("/api/technology/{kit}/{operation}")
-def manage(kit: str, operation: Literal["validate", "enable", "disable", "install"]):
+def manage(
+    request: Request,
+    kit: str,
+    operation: Literal["validate", "enable", "disable", "install"],
+):
+    if operation != "validate" and not request.state.user.admin:
+        raise HTTPException(403, "Only an administrator can change shared process kits")
     if kit not in pdks.CATALOG:
         raise HTTPException(404)
     try:
@@ -367,15 +392,17 @@ def manage(kit: str, operation: Literal["validate", "enable", "disable", "instal
 
 
 @app.get("/api/download/{key}/{job}/{file}")
-def download(key: str, job: str, file: str):
-    d = folder(folder(root, key), job)
+def download(request: Request, key: str, job: str, file: str):
+    store, uid = owner(request)
+    d = folder(store.project(uid, key), job)
     if (
         file not in isolated.ARTIFACTS + ["trace.vcd", "source.json", "log", "run.json"]
+        or (d / file).is_symlink()
         or not (d / file).is_file()
     ):
         raise HTTPException(404)
     if (
-        file in isolated.ARTIFACTS
+        file not in ("log", "source.json", "run.json")
         and json.loads((d / "run.json").read_text())["status"] != "Passed"
     ):
         raise HTTPException(409)
@@ -383,36 +410,40 @@ def download(key: str, job: str, file: str):
 
 
 @app.post("/api/{key}/{action}")
-def launch(key: str, action: str, p: Project, layout: str = ""):
+def launch(request: Request, key: str, action: str, p: Project, layout: str = ""):
+    return submit(request, key, action, p, layout)
+
+
+@app.post("/api/jobs/{key}/{job}/retry")
+def retry(request: Request, key: str, job: str):
+    store, uid = owner(request)
+    with store.lock:
+        directory = folder(store.project(uid, key), job)
+        original = history(directory)
+        if original["action"] == "Unknown":
+            raise HTTPException(409, "This run has damaged metadata")
+        if original["status"] not in ("Interrupted", "Failed"):
+            raise HTTPException(409, "Only interrupted or failed jobs can be retried")
+        try:
+            project = Project.model_validate(load(directory / "source.json"))
+        except (ValueError, OSError):
+            raise HTTPException(409, "This run has no usable source snapshot") from None
+        return submit(
+            request, key, original["action"], project, original.get("layout", ""), job
+        )
+
+
+def submit(request, key, action, p, layout="", retry_of=None):
     if action not in ["Run", "Verify", "Synthesize", "Analyze", "Sandbox", "Physical"]:
         raise HTTPException(400)
-    folder(root, key)
-    if not slots.acquire(blocking=False):
-        raise HTTPException(429, "Job queue full")
-    try:
-        return submit(key, action, p, layout)
-    except Exception:
-        slots.release()
-        raise
-
-
-def submit(key, action, p, layout=""):
-    if layout:
-        source = folder(folder(root, key), layout)
-        meta = json.loads((source / "run.json").read_text())
-        if (
-            action != "Sandbox"
-            or meta["action"] != "Physical"
-            or meta["status"] != "Passed"
-        ):
-            raise HTTPException(409, "Select a finished physical run")
-    write(key, p)
-    d = folder(root, key) / uuid.uuid4().hex
-    d.mkdir()
-    save(d / "source.json", p.model_dump())
-    r = dict(
-        id=d.name, action=action, status="Running", tools=versions, started=time.time()
-    )
+    if native_worker.mode == "trusted" and action not in ("Sandbox", "Physical"):
+        raise HTTPException(
+            503, "Disable TRUSTED_LOCAL and restart the API before running HDL"
+        )
+    store, uid = owner(request)
+    r = dict(action=action, tools=versions)
+    if retry_of:
+        r["retryOf"] = retry_of
     if layout:
         r["layout"] = layout
     if action == "Physical" and p.physical.signoff:
@@ -421,20 +452,27 @@ def submit(key, action, p, layout=""):
             r["tapeout"] = True
     if action == "Physical" or layout:
         r["pdk"] = p.physical.pdk
-    save(d / "run.json", r)
-    pool.submit(work, d, p, r.copy())
-    return r
+    return store.submit(uid, key, p, r, update=not retry_of)
 
 
 @app.get("/api/{key}/{job}/{file}")
-def artifact(key: str, job: str, file: str):
-    d = folder(folder(root, key), job)
+def artifact(request: Request, key: str, job: str, file: str):
+    store, uid = owner(request)
+    d = folder(store.project(uid, key), job)
+    if (d / file).is_symlink():
+        raise HTTPException(404)
     if file == "tail":
-        if not (d / "log").is_file():
-            return ""
-        with (d / "log").open("rb") as f:
-            f.seek(max(0, (d / "log").stat().st_size - 4096))
-            return f.read().decode(errors="replace")
+        # Publishing moves the log from staging. Select and read it under the same lock.
+        with store.lock:
+            log = d / ".work" / "log"
+            if not log.is_file():
+                log = d / "log"
+            if log.is_symlink() or not log.is_file():
+                return ""
+            with log.open("rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 4096))
+                return f.read(4096).decode(errors="replace")
     if file not in [
         "layout.json",
         "log",
@@ -449,4 +487,9 @@ def artifact(key: str, job: str, file: str):
         "run.json",
     ]:
         raise HTTPException(404)
-    return (d / file).read_text(errors="replace") if (d / file).exists() else ""
+    if (
+        file not in ("run.json", "source.json", "log")
+        and history(d)["status"] != "Passed"
+    ):
+        raise HTTPException(409, "Run did not complete successfully")
+    return (d / file).read_text(errors="replace") if (d / file).is_file() else ""

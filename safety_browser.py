@@ -1,5 +1,6 @@
 """Check example creation, no-trace UX and warning visibility on a disposable store."""
 
+from browser_login import sign_in
 from playwright.sync_api import expect, sync_playwright
 
 with sync_playwright() as playwright:
@@ -9,6 +10,7 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.set_default_timeout(60000)
     page.goto("http://127.0.0.1:3000")
+    sign_in(page)
     page.locator(".monaco-editor").first.wait_for()
     expect(page.locator(".safety-warning[role=alert]")).to_have_count(0)
     page.get_by_role("button", name="New", exact=True).click()

@@ -1,10 +1,12 @@
 """Browser regression for a fresh temporary project store."""
+from browser_login import sign_in
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as s:
     browser = s.chromium.launch(executable_path="/usr/bin/chromium")
     page = browser.new_page()
     page.goto("http://localhost:3000", timeout=90000)
+    sign_in(page)
     def click(name):
         page.get_by_role("button", name=name, exact=True).click()
     click("New")

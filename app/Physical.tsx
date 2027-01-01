@@ -1,3 +1,4 @@
+import { useAccount } from "./Account";
 import { useState, useEffect } from "react";
 import { Download, Layers, RotateCw } from "lucide-react";
 import PackageView from "./Package";
@@ -31,6 +32,7 @@ export function Physical({
   layout?: Layout;
   id: string;
 }) {
+  const { api } = useAccount();
   const [page, P] = useState(layout ? "Layout" : "Setup"),
     [managing, manager] = useState(false),
     [msg, M] = useState("");
@@ -58,17 +60,14 @@ export function Physical({
           ? "Installing verified technology files…"
           : "Checking files…",
       );
-      const r = await fetch("/api/technology/" + key + "/" + op, {
-        method: "POST",
-      });
-      const data = await r.json();
+      const data = await api(
+        "/technology/" + key + "/" + op,
+        undefined,
+        "POST",
+      );
       await refresh();
       M(
-        r.ok
-          ? data.valid
-            ? "Files verified · " + key
-            : "Check missing files · " + key
-          : data.detail,
+        data.valid ? "Files verified · " + key : "Check missing files · " + key,
       );
     } catch (e) {
       M(String(e));
@@ -310,7 +309,9 @@ export function Physical({
           <h3>Technology registry</h3>
           <p>
             {msg ||
-              "Registration applies to this local workspace. Existing results remain available."}
+              (info.admin
+                ? "Changes apply to all accounts on this server."
+                : "Only administrators can install or change process kits.")}
           </p>
           {info.kits.map((k: any) => (
             <section key={k.key}>
@@ -338,12 +339,12 @@ export function Physical({
                   Validate
                 </button>
                 <button
-                  disabled={busy || managing || !k.valid}
+                  disabled={!info.admin || busy || managing || !k.valid}
                   onClick={() => manage(k.key, k.active ? "disable" : "enable")}
                 >
                   {k.active ? "Disable" : "Enable"}
                 </button>
-                {!k.valid && k.builtin && (
+                {info.admin && !k.valid && k.builtin && (
                   <button
                     disabled={busy || managing}
                     onClick={() => manage(k.key, "install")}
