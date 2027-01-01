@@ -1,0 +1,53 @@
+name: Ember-8 physical regression
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/physical.yml
+      - scripts/install-physical.sh
+      - scripts/install-sandbox.sh
+      - scripts/pack-tools.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: physical-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rtl-to-gds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      RUN_GDS: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the system Python and runtime libraries packed into the workers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            python3.12-venv tcl8.6 libreadline8t64 libffi8 libx11-xcb1 libsm6 libice6 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-randr0 libxcb-shape0 \
+            libxcb-sync1 libxcb-xfixes0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3
+          /usr/bin/python3.12 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - name: Provision OpenROAD, Yosys, KLayout, Icarus and both verified PDKs
+        run: |
+          source .venv/bin/activate
+          bash scripts/install-sandbox.sh
+          bash scripts/install-physical.sh
+          docker image inspect silicon-physical:1 silicon-iverilog:12 --format '{{.Id}}'
+          python pdks.py validate nangate45
+          python pdks.py validate sky130hd
+      - name: Route Ember-8, read back GDSII, check timing and DRC, and simulate the routed gates
+        run: |
+          .venv/bin/python -m pytest -v \
+            'test_physical.py::test_ember[nangate45]' \
+            'test_physical.py::test_ember[sky130hd]'
