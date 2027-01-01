@@ -3,7 +3,8 @@
 Retain the original report and all markers. This procedure never grants waivers.
 """
 
-import argparse, json, sys, tempfile, re
+import argparse, hashlib, json, sys, tempfile, re
+from decimal import Decimal
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -14,14 +15,45 @@ import pdks
 
 
 def markers(path):
-    return Counter(
-        (
-            i.findtext("cell"),
-            i.findtext("category").strip("'"),
-            i.findtext("values/value"),
-        )
-        for i in ET.parse(path).findall(".//item")
-    )
+    tree = ET.parse(path)
+    if tree.getroot().tag != "report-database" or tree.find("items") is None:
+        raise ValueError(f"Invalid KLayout report: {path}")
+    result = Counter()
+    for item in tree.findall("items/item"):
+        cell = item.findtext("cell")
+        rule = item.findtext("category", "").strip("'")
+        values = item.findall("values/value")
+        count = int(item.findtext("multiplicity", "1"))
+        if not cell or not rule or len(values) != 1 or not values[0].text or count < 1:
+            raise ValueError(f"Malformed or unsupported marker in {path}")
+        result[cell, rule, values[0].text] += count
+    return result
+
+
+def edge_pair(shape, transform, dbu):
+    # Compare only exact grid points. Rounding could hide a new violation.
+    number = r"(-?\d+(?:\.\d+)?)"
+    point = number + "," + number
+    edge = r"\(" + point + ";" + point + r"\)"
+    match = re.fullmatch("edge-pair: " + edge + "([/|])" + edge, shape)
+    if not match:
+        return None
+    values = list(match.groups())
+    separator = values.pop(4)
+    coords = [Decimal(v) / dbu for v in values]
+    if any(v != int(v) for v in coords):
+        return None
+    points = [
+        transform * db.Point(int(x), int(y)) for x, y in zip(coords[::2], coords[1::2])
+    ]
+    return separator, sorted([sorted(points[:2]), sorted(points[2:])])
+
+
+def differences(items):
+    return [
+        dict(cell=cell, rule=rule, geometry=shape)
+        for cell, rule, shape in sorted(items.elements())
+    ]
 
 
 def compare(directory, ref):
@@ -32,36 +64,27 @@ def compare(directory, ref):
     unmatched = raw - baseline
     remaining = baseline - raw
     matches = []
-    if unmatched:
-        l = db.Layout()
-        l.read(str(directory / "final.gds"))
-        top = l.top_cell()
-
-        def coords(shape, t):
-            if not shape.startswith("edge-pair: "):
-                return None
-            points = re.findall(r"(-?[0-9.]+),(-?[0-9.]+)", shape)
-            if len(points) != 4:
-                return None
-            p = [
-                t * db.Point(round(float(x) * 1000), round(float(y) * 1000))
-                for x, y in points
-            ]
-            return sorted([sorted((p[0], p[1])), sorted((p[2], p[3]))])
+    if unmatched and remaining:
+        layout = db.Layout()
+        layout.read(str(directory / "final.gds"))
+        top = layout.top_cell()
+        dbu = Decimal(str(layout.dbu))
 
         for key in list(unmatched.elements()):
             cell, rule, shape = key
-            q = coords(shape, db.Trans())
+            q = edge_pair(shape, db.Trans(), dbu)
             if cell != top.name or q is None:
                 continue
             for inst in top.each_inst():
+                if inst.is_complex() or inst.is_regular_array():
+                    continue
                 for child, r, geom in list(remaining):
                     entry = child, r, geom
                     if (
                         child == inst.cell.name
                         and rule == r
                         and remaining[entry]
-                        and q == coords(geom, inst.trans)
+                        and q == edge_pair(geom, inst.trans, dbu)
                     ):
                         remaining[entry] -= 1
                         unmatched[key] -= 1
@@ -87,15 +110,14 @@ def compare(directory, ref):
         unrouted=counts(baseline),
         same=sum((raw & baseline).values()) + len(matches),
         transformed=matches,
-        different=[
-            dict(cell=cell, rule=rule, geometry=shape)
-            for cell, rule, shape in unmatched.elements()
-        ],
+        different=differences(unmatched),
+        unroutedOnly=differences(remaining),
+        explained=not (+unmatched or +remaining),
         originalByCell=dict(Counter(cell for cell, _, _ in raw.elements())),
     )
 
 
-def check(directory, report):
+def build_reference(directory, report):
     kit = pdks.ROOT / "sky130hd" / pdks.CATALOG["sky130hd"]["revision"]
     sys.path.insert(0, str(kit))
     from klayout_drc import Deck, euclidian
@@ -134,21 +156,61 @@ def check(directory, report):
                 + wide.space(spacing, euclidian)
             ).output(f"m{i}." + ("5ab" if i == 4 else "3ab"))
         deck.write()
+
+
+def check(directory, report):
+    build_reference(directory, report)
     result = compare(directory, report)
+    result["klayout"] = db.__version__
+    result["sha256"] = {}
+    for label, path in (
+        ("layout", directory / "final.gds"),
+        ("full", directory / "checks.lyrdb"),
+        ("unrouted", report),
+    ):
+        with path.open("rb") as stream:
+            result["sha256"][label] = hashlib.file_digest(stream, "sha256").hexdigest()
     report.with_suffix(".json").write_text(json.dumps(result, indent=2))
     print(
         "Reported on both layouts",
         result["same"],
         "additional full-die findings",
         len(result["different"]),
+        "unrouted-only findings",
+        len(result["unroutedOnly"]),
     )
+    for category, label in (
+        ("different", "Full die"),
+        ("unroutedOnly", "Unrouted ring"),
+    ):
+        for item in result[category][:10]:
+            print(
+                f"{label}: {item['rule']} in {item['cell']} — {item['geometry']}",
+                file=sys.stderr,
+            )
+    if not result["explained"]:
+        print(
+            f"Unexplained markers. See {report.with_suffix('.json')}", file=sys.stderr
+        )
+    return result["explained"]
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("report", type=Path)
-    args = parser.parse_args()
-    if args.report.resolve() == (args.directory / "checks.lyrdb").resolve():
-        parser.error("Use a separate path for the comparison")
-    check(args.directory, args.report)
+    args = parser.parse_args(argv)
+    if args.report.suffix != ".lyrdb":
+        parser.error("Specify a .lyrdb output file")
+    for output in (args.report, args.report.with_suffix(".json")):
+        for name in ("checks.lyrdb", "final.gds"):
+            source = args.directory / name
+            if output.resolve() == source.resolve() or (
+                output.exists() and source.exists() and output.samefile(source)
+            ):
+                parser.error("Use a separate path for the comparison")
+    return 0 if check(args.directory, args.report) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
