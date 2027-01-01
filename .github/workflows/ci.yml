@@ -1,0 +1,37 @@
+name: Silicon Studio CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  workbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Set up the protected local workbench
+        run: ./setup.sh
+      - name: Frontend tests and type check
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Backend tests and protected HDL jobs
+        run: .venv/bin/python -m pytest -q -rs
+      - name: Check the running Next.js proxy and API
+        run: .venv/bin/python scripts/check-local-access.py
