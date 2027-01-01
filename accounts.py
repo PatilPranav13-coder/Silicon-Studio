@@ -16,13 +16,15 @@ import threading
 import time
 import uuid
 
+from deployment import production
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import HTTPException
 from pydantic import BaseModel, SecretStr, field_validator
 
 STORE = Path(os.environ.get("STORE", Path(__file__).parent / "projects")).resolve()
-COOKIE = "studio_session"
+COOKIE = "__Host-studio_session" if production else "studio_session"
+COOKIE_PATH = "/" if production else "/api"
 SESSION_SECONDS = 12 * 3600
 HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 DUMMY = HASHER.hash(secrets.token_urlsafe(32))
@@ -82,7 +84,7 @@ class Accounts:
         self.db = root / ".studio" / "accounts.sqlite3"
         self.hash_slots = threading.BoundedSemaphore(2)
         self.max_users = setting("MAX_USERS", 32)
-        self.signup = os.getenv("STUDIO_SIGNUP", "1") == "1"
+        self.signup = not production and os.getenv("STUDIO_SIGNUP", "1") == "1"
         with self.connection() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS users(

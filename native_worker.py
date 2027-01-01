@@ -8,6 +8,8 @@ import subprocess as sp
 import tempfile
 
 import isolated
+from deployment import production
+import worker_limits
 
 BASE = Path(__file__).resolve().parent
 EDA = BASE / "eda/usr"
@@ -52,7 +54,7 @@ def select():
     # An unavailable guard must never cause an implicit unprotected run.
     if os.getenv("TRUSTED_LOCAL") == "1":
         return "trusted", "", local_versions()
-    if guard_works():
+    if not production and guard_works():
         versions = local_versions()
         if all(versions.values()):
             return "landlock", "", versions
@@ -75,6 +77,21 @@ if mode == "trusted":
     logging.getLogger("uvicorn.error").warning(
         "TRUSTED_LOCAL=1 is unsafe. Native HDL jobs are disabled until it is unset."
     )
+
+
+def preflight():
+    if not production:
+        return
+    if mode != "docker" or not image:
+        raise RuntimeError("Production requires the silicon-native Docker image")
+    worker_limits.enabled()
+    worker_limits.profile(physical=True)
+    worker_limits.profile()
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile() as log:
+        # Exercise the same cgroup checks used by every job before queue recovery.
+        isolated.job(
+            image, {}, "tar xf -", [], log, Path(tmp) / "probe", 60, compiled=True
+        )
 
 
 def execute(tmp, commands, outputs, log):

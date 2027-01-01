@@ -1,7 +1,8 @@
-"""Browser boundary for a loopback-only API. Local processes still need trust."""
+"""Validate the browser boundary on loopback or a private production socket."""
 
 from fastapi import Request, HTTPException
 from auth_routes import authorize
+from deployment import production
 from fastapi.responses import JSONResponse
 
 LOOPBACK = ("localhost", "127.0.0.1", "[::1]")
@@ -15,9 +16,21 @@ def allowed(request: Request) -> bool:
     hosts = request.headers.getlist("host")
     origins = request.headers.getlist("origin")
     sites = request.headers.getlist("sec-fetch-site")
-    if len(hosts) != 1 or hosts[0].lower() not in API_HOSTS:
-        return False
     if sites and sites not in (["same-origin"], ["none"]):
+        return False
+    if production:
+        # Only nginx can reach this Unix socket. Never infer public authority
+        # from forwarded headers on a TCP connection.
+        return (
+            request.scope.get("server") == (production.socket, None)
+            and hosts == [production.authority]
+            and request.headers.getlist("x-forwarded-proto") == ["https"]
+            and (
+                origins == [production.origin]
+                or (not origins and request.method in ("GET", "HEAD"))
+            )
+        )
+    if len(hosts) != 1 or hosts[0].lower() not in API_HOSTS:
         return False
     if not origins:
         return True  # Same-origin GET or a non-browser client.
@@ -28,12 +41,16 @@ def allowed(request: Request) -> bool:
 
 async def local_only(request: Request, call_next):
     if not allowed(request):
-        return JSONResponse({"detail": "Local requests only"}, status_code=403)
+        return JSONResponse({"detail": "Request origin denied"}, status_code=403)
     try:
         await authorize(request)
         response = await call_next(request)
     except HTTPException as error:
         response = JSONResponse({"detail": error.detail}, status_code=error.status_code)
+    if request.url.path == "/api/auth/session":
+        response.headers["X-Studio-Signup"] = (
+            "1" if request.app.state.workspace.accounts.signup else "0"
+        )
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Cache-Control"] = "no-store"

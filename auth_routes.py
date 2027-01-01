@@ -3,7 +3,8 @@
 import hmac
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
-from accounts import COOKIE, SESSION_SECONDS, Credentials, csrf
+from deployment import production
+from accounts import COOKIE, COOKIE_PATH, SESSION_SECONDS, Credentials, csrf
 
 router = APIRouter(prefix="/api/auth")
 
@@ -41,9 +42,9 @@ def login(request: Request, response: Response, data: Credentials):
         COOKIE,
         token,
         max_age=SESSION_SECONDS,
-        path="/api",
+        path=COOKIE_PATH,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=bool(production) or request.url.scheme == "https",
         samesite="strict",
     )
     return identity(accounts.current(token), token)
@@ -57,5 +58,11 @@ def session(request: Request):
 @router.post("/logout")
 def logout(request: Request, response: Response):
     request.app.state.workspace.accounts.revoke(request.cookies[COOKIE])
-    response.delete_cookie(COOKIE, path="/api", httponly=True, samesite="strict")
+    response.delete_cookie(
+        COOKIE,
+        path=COOKIE_PATH,
+        secure=bool(production),
+        httponly=True,
+        samesite="strict",
+    )
     return {"signedOut": True}

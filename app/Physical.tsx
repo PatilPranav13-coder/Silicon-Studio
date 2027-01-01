@@ -309,9 +309,11 @@ export function Physical({
           <h3>Technology registry</h3>
           <p>
             {msg ||
-              (info.admin
-                ? "Changes apply to all accounts on this server."
-                : "Only administrators can install or change process kits.")}
+              (info.managedKits
+                ? "The operator manages process kits offline."
+                : info.admin
+                  ? "Changes apply to all accounts on this server."
+                  : "Only administrators can install or change process kits.")}
           </p>
           {info.kits.map((k: any) => (
             <section key={k.key}>

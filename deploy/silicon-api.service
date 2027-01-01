@@ -1,0 +1,45 @@
+[Unit]
+Description=Silicon Studio private API
+After=network.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=silicon
+Group=silicon-edge
+WorkingDirectory=/opt/silicon-studio
+EnvironmentFile=/etc/silicon-studio/studio.env
+EnvironmentFile=/etc/silicon-studio/docker.env
+Environment=PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/silicon-studio
+RuntimeDirectory=silicon-api
+RuntimeDirectoryMode=0750
+StateDirectory=silicon-studio
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/silicon-studio/.venv/bin/python -m uvicorn api:app --uds ${STUDIO_SOCKET} --workers 1 --no-proxy-headers --no-access-log --no-server-header --limit-concurrency 48 --timeout-keep-alive 5
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=1850
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=read-only
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+TasksMax=192
+LimitNOFILE=4096
+CPUQuota=200%
+MemoryMax=2G
+MemorySwapMax=0
+
+[Install]
+WantedBy=multi-user.target

@@ -23,9 +23,11 @@ export function useAccount() {
 
 function SignIn({
   ready,
+  signup,
   message,
 }: {
   ready: (s: Session) => void;
+  signup: boolean;
   message: string;
 }) {
   const [create, toggle] = useState(false);
@@ -107,19 +109,23 @@ function SignIn({
             <ArrowRight />
           </button>
         </form>
-        <button
-          className="switch-account"
-          disabled={busy}
-          onClick={() => {
-            toggle(!create);
-            report("");
-          }}
-        >
-          {create ? "Back to sign in" : "Create account"}
-        </button>
+        {signup && (
+          <button
+            className="switch-account"
+            disabled={busy}
+            onClick={() => {
+              toggle(!create);
+              report("");
+            }}
+          >
+            {create ? "Back to sign in" : "Create account"}
+          </button>
+        )}
         <div className="local-note">
           <LockKeyhole />
-          Local workspace
+          {location.protocol === "https:"
+            ? "Secure connection"
+            : "Local workspace"}
         </div>
       </div>
     </main>
@@ -129,6 +135,7 @@ function SignIn({
 export function AccountGate({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>();
   const [message, setMessage] = useState("");
+  const [signup, setSignup] = useState(false);
   const revision = useRef(0);
   useEffect(() => {
     let active = true;
@@ -138,12 +145,14 @@ export function AccountGate({ children }: { children: React.ReactNode }) {
         const r = await fetch("/api/auth/session", { cache: "no-store" });
         if (!active || id !== revision.current) return;
         if (r.status === 401) {
+          setSignup(r.headers.get("X-Studio-Signup") === "1");
           setSession(null);
           return;
         }
         if (!r.ok) throw Error();
         const data = await r.json();
         if (active && id === revision.current) {
+          setSignup(r.headers.get("X-Studio-Signup") === "1");
           setSession((prev) => (prev?.csrf === data.csrf ? prev : data));
           setMessage("");
         }
@@ -179,7 +188,8 @@ export function AccountGate({ children }: { children: React.ReactNode }) {
   }
   if (session === undefined)
     return <main className="account-page">Opening Silicon Studio…</main>;
-  if (!session) return <SignIn ready={change} message={message} />;
+  if (!session)
+    return <SignIn ready={change} message={message} signup={signup} />;
 
   const api: Connection["api"] = async (
     path = "",

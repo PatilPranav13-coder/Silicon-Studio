@@ -14,3 +14,11 @@ public/elk-worker.min.js
 .env.*
 !.env.example
 .venv/
+
+# Local TLS material and service configuration
+*.key
+*.pem
+*.p12
+*.pfx
+studio.env
+docker.env

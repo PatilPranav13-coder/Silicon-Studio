@@ -4,6 +4,7 @@ import io, json, os, re, shutil, subprocess as sp, tarfile, time, uuid, threadin
 from contextlib import contextmanager
 from pathlib import Path
 import pdks
+import worker_limits
 
 PHYSICAL = "silicon-physical:1"
 TEST = "silicon-iverilog:12"
@@ -96,12 +97,18 @@ def job(
     compiled=False,
 ):
     token = "silicon-" + uuid.uuid4().hex
+    limits = (
+        worker_limits.profile(physical, compiled) if worker_limits.enabled() else None
+    )
+    if limits:
+        script = limits.verify() + script
     cmd = [
         "docker",
         "run",
         "-i",
         "--rm",
         "--pull=never",
+        *(limits.flags() if limits else []),
         "--label",
         "studio.job=" + getattr(_scope, "job", token),
         "--name",

@@ -11,6 +11,7 @@ from local_access import local_only, RequestSizeLimit
 import technology, isolated, pdks, native_worker
 from native_worker import env, versions
 from fastapi.responses import FileResponse
+from deployment import production
 from accounts import STORE, exclusive_store
 from workspace import Workspace, save, load, folder, directories, history
 from auth_routes import router as auth_router
@@ -20,7 +21,10 @@ root = STORE
 
 @asynccontextmanager
 async def lifespan(app):
+    if production:
+        production.check_paths(root)
     with exclusive_store(root):
+        native_worker.preflight()
         workspace = Workspace(root, work)
         app.state.workspace = workspace
         try:
@@ -149,7 +153,8 @@ def index(request: Request):
         }
     return dict(
         projects=projects,
-        admin=request.state.user.admin,
+        admin=request.state.user.admin and not production,
+        managedKits=bool(production),
         quota=store.quota(uid),
         demo=demo,
         examples=examples(),
@@ -369,6 +374,8 @@ def manage(
     kit: str,
     operation: Literal["validate", "enable", "disable", "install"],
 ):
+    if operation != "validate" and production:
+        raise HTTPException(403, "Production process kits are provisioned offline")
     if operation != "validate" and not request.state.user.admin:
         raise HTTPException(403, "Only an administrator can change shared process kits")
     if kit not in pdks.CATALOG:

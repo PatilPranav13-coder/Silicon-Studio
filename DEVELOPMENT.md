@@ -1,5 +1,7 @@
 # Local setup
 
+For a shared installation use the [HTTPS deployment guide](PRODUCTION.md). Local Docker workers use cgroup limits when available. Local development still works with per-process limits alone. Production requires the full set of controllers.
+
 Use Linux x86-64, Node 24 with npm and Python 3.12 with venv and pip. Provide a working Docker daemon accessible to this user, or install the [host tools](TOOLS.md) on a kernel with Landlock ABI 3+ and seccomp. From the repository root run the setup command once and again after dependency changes.
 
     ./setup.sh

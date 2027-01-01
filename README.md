@@ -1,8 +1,8 @@
 # Silicon Studio
 
-Silicon Studio is a local workbench for designing digital chips. Write Verilog or SystemVerilog, simulate a testbench, inspect synthesized circuits, and take a design through placement, routing and GDSII export. The repository includes a [PWM controller](examples/pwm) and [Ember-8 processor](examples/ember) with testbenches.
+Silicon Studio is a workbench for designing digital chips. Write Verilog or SystemVerilog, simulate a testbench, inspect synthesized circuits, and take a design through placement, routing and GDSII export. The repository includes a [PWM controller](examples/pwm) and [Ember-8 processor](examples/ember) with testbenches.
 
-**Local development preview.** Accounts have private projects, run history, downloads and resource quotas. Keep both servers on loopback. Use trusted designs only. The experimental physical checks do not establish manufacturing approval.
+**Deployment options.** Use loopback for development or follow the [HTTPS deployment guide](PRODUCTION.md) for a private team. Accounts have private projects, run history, downloads and resource quotas. Use trusted designs only. The experimental physical checks do not establish manufacturing approval.
 
 ## Get started
 
