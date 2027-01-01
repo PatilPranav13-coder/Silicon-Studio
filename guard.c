@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 extern void *seccomp_init(unsigned);
 extern int seccomp_rule_add(void*,unsigned,int,unsigned,...),seccomp_load(void*);
 void check(int x){if(x<0){perror("sandbox");exit(125);}}
@@ -14,7 +15,9 @@ void allow(int fd,char *path,int access){
  check(syscall(SYS_landlock_add_rule,fd,LANDLOCK_RULE_PATH_BENEATH,&rule,0));
 }
 int main(int argc,char **argv){
- if(!getenv("TRUSTED_LOCAL")){
+ if(argc < 3) return 125;
+ const char *trusted = getenv("TRUSTED_LOCAL");
+ if(!trusted || strcmp(trusted,"1") != 0){
  struct landlock_ruleset_attr rules={.handled_access_fs=32767};
  check(prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0));
  int fd=syscall(SYS_landlock_create_ruleset,&rules,sizeof rules,0);check(fd);

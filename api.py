@@ -1,33 +1,24 @@
-import json, os, re, shutil, subprocess as sp, tempfile, uuid, signal
+import json, os, re, shutil, subprocess as sp, tempfile, uuid
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, model_validator
 from typing import Literal
-from demo import demo
-import technology, isolated, pdks, time
+from demo import demo, examples
+from local_access import local_only
+import technology, isolated, pdks, time, native_worker
+from native_worker import env, versions
 from fastapi.responses import FileResponse
 from threading import BoundedSemaphore
 
 slots = BoundedSemaphore(4)
 
 app = FastAPI()
+app.middleware("http")(local_only)
 pool = ThreadPoolExecutor(2)
 base = Path(__file__).parent.resolve()
 root = Path(os.getenv("STORE", base / "projects")).resolve()
 root.mkdir(exist_ok=True)
-eda = base / "eda/usr"
-env = dict(PATH=f"{eda}/bin:/usr/bin:/bin", HOME=".", TMPDIR=".")
-if (eda / "share/verilator").exists():
-    env["VERILATOR_ROOT"] = str(eda / "share/verilator")
-if os.getenv("TRUSTED_LOCAL") == "1":
-    env["TRUSTED_LOCAL"] = "1"
-versions = {}
-for tool, arg in [("verilator", "--version"), ("yosys", "-V")]:
-    try:
-        versions[tool] = sp.check_output([tool, arg], env=env, text=True).strip()
-    except (OSError, sp.SubprocessError):
-        versions[tool] = None
 
 
 class Gate(BaseModel):
@@ -136,8 +127,11 @@ def index():
             for p in root.glob("*/project.json")
         },
         demo=demo,
+        examples=examples(),
         tools=versions,
-        technology=technology.validate(env),
+        execution=native_worker.mode,
+        trustedLocal=native_worker.mode == "trusted",
+        technology=technology.validate(env, container=bool(native_worker.image)),
         kits=[pdks.inspect(key) for key in pdks.CATALOG],
         sandbox=isolated.image_id(isolated.TEST),
         router=isolated.image_id(isolated.PHYSICAL),
@@ -185,7 +179,7 @@ def commands(action, p):
     if not rtl:
         raise ValueError("No design sources")
     if action == "Analyze":
-        return technology.mapping(p, rtl)
+        return technology.mapping(p, rtl, env, container=bool(native_worker.image))
     if action == "Synthesize":
         return [
             [
@@ -230,51 +224,34 @@ def native(d, p, r):
         try:
             for f, s in p.files.items():
                 (Path(tmp) / f).write_text(s)
-            if r["action"] == "Analyze":
-                technology.prepare(Path(tmp), p, env)
-            for cmd in commands(r["action"], p):
-                if cmd[0] in versions and not versions[cmd[0]]:
-                    raise ValueError(cmd[0] + " unavailable")
-                proc = sp.Popen(
-                    [
-                        "prlimit",
-                        "--as=2147483648",
-                        "--cpu=45",
-                        "--fsize=16777216",
-                        "--nproc=512",
-                        "--",
-                        base / "guard",
-                        eda,
-                        *cmd,
-                    ],
-                    cwd=tmp,
-                    env=env,
-                    stdout=log,
-                    stderr=sp.STDOUT,
-                    start_new_session=True,
+            action = r["action"]
+            if action == "Analyze":
+                technology.prepare(
+                    Path(tmp), p, env, container=bool(native_worker.image)
                 )
-                try:
-                    code = proc.wait(90)
-                finally:
-                    try:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                if code:
-                    raise ValueError(f"{cmd[0]} exited {code}")
-            if r["action"] == "Analyze":
+            outputs = {
+                "Analyze": ["mapped.v", "timing.tcl"],
+                "Run": ["trace.vcd"],
+                "Synthesize": ["netlist.v", "cells.json", "rtl.json"],
+            }.get(action, [])
+            if native_worker.image:
+                r["image"] = native_worker.image
+            r["execution"] = native_worker.mode
+            native_worker.execute(Path(tmp), commands(action, p), outputs, log)
+            if action == "Analyze":
                 log.flush()
                 save(
                     d / "metrics.json",
                     technology.metrics((d / "log").read_text(errors="replace"), p),
                 )
-            for f in {
-                "Analyze": ["mapped.v", "timing.tcl"],
-                "Run": ["trace.vcd"],
-                "Synthesize": ["netlist.v", "cells.json", "rtl.json"],
-            }.get(r["action"], []):
+            for f in outputs:
                 src = Path(tmp) / f
-                if src.is_symlink() or not src.is_file():
+                if src.is_symlink() or (src.exists() and not src.is_file()):
+                    raise ValueError("Invalid " + f)
+                if action == "Run" and (not src.exists() or not src.stat().st_size):
+                    log.write(isolated.NO_TRACE)
+                    continue
+                if not src.is_file():
                     raise ValueError("Missing " + f)
                 shutil.copyfile(src, d / f)
             r["status"] = "Passed"

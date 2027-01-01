@@ -27,9 +27,9 @@ The final GDSII SHA-256 is `ee8d1dcd18e8d28fd0640b1a4fd6bcda722cea5084794c7abfbc
 
 ## Open and repeat
 
-Unpack the project archive in an empty directory, then set STORE to its `projects` directory when starting Studio. Use a separate store to avoid overwriting existing project IDs. Open Ember-8. Choose **Physical → Signoff** for the scope, corner reports, physical comparison, pinout and downloads. **Layout → GDSII** shows the pad frame. Choose **Core** to zoom to the logic. The earlier unpadded results remain in Run history.
+Create a project from the [Ember-8 template](EMBER.md). After the build below completes, choose **Physical → Signoff** for the scope, corner reports, physical comparison, pinout and downloads. **Layout → GDSII** shows the pad frame. Choose **Core** to zoom to the logic.
 
-For a new run, install the workers as described in DEVELOPMENT.md. Select SKY130 HD in **Physical → Setup**. Enable **Build clock tree** and **SKY130A pad frame and signoff checks**, then choose **Build and verify**. The Physical API accepts `physical.signoff=true`, `physical.pdk="sky130hd"`, `physical.clocked=true` and a `physical.padPF` in the range 0.05–2.0 pF. The default pad load is 0.28 pF. The adapter targets single-clock digital designs with at most 96 simple signal pins and reserves VDD and VSS. Use Sandbox before synthesis and Test routed gates afterwards. The gate test is zero-delay and separate from static timing.
+For a new run, install the workers as described in DEVELOPMENT.md. Select SKY130 HD in **Physical → Setup**. Enable **Build clock tree** and **SKY130A pad frame and signoff checks**, leave active GPIO off, then choose **Build and verify**. The Physical API accepts `physical.signoff=true`, `physical.pdk="sky130hd"`, `physical.clocked=true` and a `physical.padPF` in the range 0.05–2.0 pF. The default pad load is 0.28 pF. The adapter targets single-clock digital designs with at most 96 simple signal pins and reserves VDD and VSS. Use Sandbox before synthesis and Test routed gates afterwards. The gate test is zero-delay and separate from static timing.
 
 ## What the checks cover
 
@@ -44,7 +44,7 @@ For a new run, install the workers as described in DEVELOPMENT.md. Select SKY130
 1. The first output drivers met path timing but violated transition limits at the slow corner. Slow-corner sizing and dedicated output buffers corrected the transition issues.
 2. Magic found 34 licon.8a contact violations on the 17 large buffer instances. Changing to the verified 12× buffer and excluding the affected 16× cell cleared the full DRC. No design-rule waiver was used.
 3. Removing the clock pad feed from a test copy could still produce a Netgen match. The new independent GDS probes and extracted-port use check both rejected that copy. The readback script can repeat the metal cut in memory.
-4. A 5 ns clock on the same routed design produced −3.6507 ns setup slack at the slow corner. The timing check rejected it. The saved design uses 10 ns.
+4. A 5 ns clock on the same routed design produced −3.6507 ns setup slack at the slow corner. The timing check rejected it. The reference run uses 10 ns.
 5. The gate VCD caused excessive browser work during project restore. The waveform pane now renders a moving window of visible signals and retains the complete downloadable trace.
 
 ## Remaining qualification work

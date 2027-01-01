@@ -4,9 +4,9 @@ Ember is a small educational processor with an external 16-bit instruction input
 
 ## Reproducing the test
 
-Open the supplied Ember-8 project or create a blank project from examples/ember. Add ember.v, alu.v and bank.v as design sources and tb.sv as the testbench. Use ember as top, tb as testbench, clk as the clock and a 10 ns period. Verify, Synthesize, Analyze and Run. Open Circuit and select execute to inspect the ALU or registers for the bank.
+Choose **New**, name the project Ember-8, select the **Ember-8** template and create the project. The template loads [ember.v, alu.v, bank.v and tb.sv](examples/ember) with top `ember`, bench `tb`, clock `clk` and a 10 ns period. Choose **Verify**, **Synthesize** and **Run**. Check Console for `PASS Ember sum=55 final=18`. The separate **Analyze** run needs the [Nangate45 Liberty file](TOOLS.md#optional-mapped-analysis). Open Circuit and select execute to inspect the ALU or registers for the bank.
 
-The browser test deliberately corrupted the addition on alu.v line 6. Problems selected the right file and cursor line. That failed run is retained for review. Verification passed after correction. Verilator reached 445 ns, checked stalls, all ten loop sums, taken and untaken branches, bitwise results, shift, halt and reset. The loop produced 55, then the remaining instructions yielded 18 before reset.
+The browser test deliberately corrupted the addition on alu.v line 6. Problems selected the right file and cursor line. Run `python ember_browser.py` against a disposable store to repeat this diagnostic test. Verification passed after correction. Verilator reached 445 ns, checked stalls, all ten loop sums, taken and untaken branches, bitwise results, shift, halt and reset. The loop produced 55, then the remaining instructions yielded 18 before reset.
 
 ## What the tools measured
 

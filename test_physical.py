@@ -4,7 +4,7 @@ import api, isolated, pdks
 from demo import demo
 from fastapi.testclient import TestClient
 
-c = TestClient(api.app)
+c = TestClient(api.app, base_url="http://127.0.0.1:8010")
 
 
 @pytest.fixture

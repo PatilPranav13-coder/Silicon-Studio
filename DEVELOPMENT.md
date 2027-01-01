@@ -1,16 +1,38 @@
 # Local setup
-Use Linux x86-64, Node 24, Python 3.12 in a virtual environment and the dependencies in TOOLS.md.
 
-    npm ci
-    python -m pip install fastapi pydantic uvicorn httpx pytest playwright
-    gcc guard.c -l:libseccomp.so.2 -o guard
-    python -m uvicorn api:app --port 8010
+Use Linux x86-64, Node 24 with npm and Python 3.12 with venv and pip. Provide a working Docker daemon accessible to this user, or install the [host tools](TOOLS.md) on a kernel with Landlock ABI 3+ and seccomp. From the repository root run the setup command once and again after dependency changes.
 
-In another terminal run `npm run dev -- --hostname 127.0.0.1` and visit http://localhost:3000. API docs are at http://127.0.0.1:8010/docs.
+    ./setup.sh
 
-Default execution requires Landlock ABI 3 or newer and seccomp. This Cloud kernel returned ENOSYS for Landlock. For trusted sample code only, prefix backend and Python test commands with TRUSTED_LOCAL=1 to omit filesystem isolation. Never expose this server to other users or remote clients. Stop it after use.
+The script installs `requirements.txt` into `.venv`, runs `npm ci`, compiles the guard when available and checks the runner. Set `PYTHON=python3.12` if needed. Python pins are generated from `requirements.in` with the command in the lock file. Setup uses the Docker fallback when the host lacks protected execution or the native tools. The fallback builds `silicon-native:1` with an empty Docker context. No project directories are mounted into the worker. The separate Sandbox, layout workers and mapping library are optional.
 
-Run npm test and python -m pytest -q. Run python verify.py once to populate a fresh project store with actual results before python smoke.py (requires /usr/bin/chromium and both servers). Smoke tests assume the default counter is the first project.
+Start the API in one terminal and the UI in another.
+
+    .venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8010 --no-proxy-headers
+
+    npm run dev
+
+Visit [Studio](http://127.0.0.1:3000) or the [API docs](http://127.0.0.1:8010/docs). For a production build on loopback, run `npm run build` and `npm start`. Both servers accept only localhost, 127.0.0.1 or IPv6 loopback authorities on their respective fixed ports. Use plain HTTP on the same origin. Requests with a foreign Origin, an opaque origin or cross-site Fetch Metadata are denied. Non-browser clients without Origin must still use an approved Host. No user authentication is provided. Keep both services private and use trusted HDL.
+
+**Leave TRUSTED_LOCAL unset.** Setting it to 1 explicitly disables native file protection and can let HDL read or modify your files. The UI and API startup log warn when it is active. Stop the API, unset the flag and restart. If neither protected runner works, native jobs fail closed. Check Docker access, rerun setup and restart the API.
+
+## Tests and examples
+
+Activate the environment with `source .venv/bin/activate` before the remaining Python commands. For tests that start servers, stop any existing servers on ports 3000 and 8010.
+
+    npm test
+    npm run build
+    python -m pytest -q -rs
+    python scripts/check-local-access.py
+    python scripts/check-local-access.py --dev
+
+The live HTTP checks launch both servers with a temporary store. The backend suite runs actual protected Verilator and Yosys jobs. Optional tests require the separately installed workers, process kits or local results described below. CI builds and tests a clean checkout on Ubuntu.
+
+The **New** dialog offers Ember-8 and PWM controller from [examples](examples). Each starts a fresh project with the HDL, testbench and settings. Simulations that exit cleanly without `trace.vcd` open Console. Add `$dumpfile("trace.vcd")` and `$dumpvars(0, tb)` to a bench named `tb` for waveforms.
+
+Browser regressions use `/usr/bin/chromium` and both running servers. Start the API with a disposable empty `STORE` for each workflow. Run `python verify.py` on that same store before `python smoke.py` to populate counter results. Smoke tests assume the default counter is the first project.
+
+Run `python safety_browser.py` against the protected API and a disposable store to create Ember-8, remove the VCD statements, and check the Console and the warning banner. The test mocks the mode in the browser and leaves the worker protected.
 
 For the persistence regression, start the API with an empty temporary STORE and run python persistence.py against both servers. This creates two projects and verifies a Monaco edit survives switching projects and reloading.
 
@@ -28,16 +50,15 @@ The optional Docker workers have independent installation scripts. Tested with x
     python pdks.py validate nangate45
     python pdks.py validate sky130hd
 
-Restart the API after provisioning. Both Docker tools are independent of the native Landlock guard. They refuse to run if their image is unavailable. Run the app on loopback for one local user. Do not give public services access to the Docker socket. The downloadable project archive includes saved results and excludes tools, container images and PDK source trees.
+Restart the API after provisioning. Both Docker tools are independent of the native Landlock guard. They refuse to run if their image is unavailable. Run the app on loopback for one local user. Do not give public services access to the Docker socket. Projects and run outputs are generated locally under `STORE` (default `projects/`).
 
 Run the integration suite on a configured machine with the repository examples only.
 
     npm test
     npm run build
     PYTHONPATH=eda/py RUN_GDS=1 python -m pytest -q
-    PYTHONPATH=eda/py python scripts/check-ember.py projects/ab626186765a44f793d1815a95caa16b
 
-The full integration tests build two CPU layouts and a clockless half-adder. The readback script checks the saved Ember archive. With both servers running and a disposable STORE containing only the saved Ember project, run `python physical_browser.py` to exercise layer controls, cell search, PDK validation, the export, RTL, positive and negative test vectors and routed gates. Set REBUILD=1 for an additional browser-triggered implementation. These tests write to the disposable store.
+The full integration tests build two CPU layouts and a clockless half-adder. To read back both streams, build [both core layouts](PHYSICAL.md#build-the-ember-8-demonstration) and test the routed gates for each. Find the matching `project.json` under the store. Set `PROJECT` to its containing directory. Run `python scripts/check-ember.py "$PROJECT"` before adding pad frames. Each physical run lives under `$PROJECT/<job-id>`. Hover over a Run history entry for its job ID. With both servers running and that Ember-8 project selected, run `python physical_browser.py` to exercise layer controls, cell search, PDK validation, the export, RTL, positive and negative test vectors and routed gates. Set REBUILD=1 for an additional browser-triggered implementation. These tests write to the disposable store.
 
 ## Optional SKY130A signoff worker
 
@@ -48,12 +69,12 @@ First install the physical and sandbox workers above. Add zstd, Tcl 8.6, the Mag
 
 The installer validates the SHA-256 of each downloaded archive. It builds a local layer on silicon-physical:1 with the SKY130A subset from open_pdks revision 0fe599b2afb6708d281543108caf8310912f54af, Magic 8.3.703, a private Magic loader, and Netgen 1.5.133. It leaves the operating system libraries unchanged. SKY_CACHE can point to a pre-populated cache of the six pinned files. The built-in SKY130HD kit must also be valid and enabled. The server detects availability on reload.
 
-After extracting the signoff archive, run the following from the application root with the physical job directory as the argument.
+Build [Ember-8 with passive pads](SIGNOFF.md#open-and-repeat). Set `RUN` to the physical job directory containing `signoff.json` and `final.gds` under your project. Run the following from the application root.
 
-    PYTHONPATH=eda/py python scripts/check-signoff.py projects/ab626186765a44f793d1815a95caa16b/2ae49e0c37774e79b1592eaae7409021 --negative
+    PYTHONPATH=eda/py python scripts/check-signoff.py "$RUN" --negative
     PYTHONPATH=eda/py python -m pytest -q test_signoff.py
 
-The script checks the GDS digest, pad continuity, LVS and timing reports, then creates an in-memory clock open and requires its detection. It does not alter the saved stream. With both servers and a disposable copy of the signed project, run `python signoff_browser.py` to check the UI and downloaded files.
+The script checks the GDS digest, pad continuity, LVS and timing reports, then creates an in-memory clock open and requires its detection. It does not alter the saved stream. With both servers and your passive-pad Ember-8 project selected, run `python signoff_browser.py` to check the UI and downloaded files.
 
 ## Active SKY130A worker
 
@@ -64,7 +85,7 @@ After installing the physical and sandbox workers and the SKY130HD kit, run the 
 
 Restart the local API. The active mode requires `physical.tapeout=true`, `physical.signoff=true`, `physical.pdk="sky130hd"` and `physical.clocked=true`. Supply `activity` between 0.01 and 2 transitions per cycle and `dropLimit` between 0.01 and 15 percent. A finished worker can return artifacts for a job marked Review. Check `signoff.json` and the release limitations. The API job status describes execution, while the engineering checks have their own verdict.
 
-After opening the [active Ember example](TAPEOUT.md), set RUN to the physical job directory in the extracted archive. Run these checks from the source root.
+After building [Ember-8 with active GPIOs](TAPEOUT.md#repeat-the-run), set `RUN` to your active physical job directory containing `signoff.json` and `final.gds`. Run these checks from the source root.
 
     PYTHONPATH=eda/py python scripts/check-tapeout.py "$RUN" --negative
     PYTHONPATH=eda/py python scripts/check-io-origin.py "$RUN" /tmp/io-ring.lyrdb

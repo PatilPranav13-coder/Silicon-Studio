@@ -2,11 +2,11 @@
 
 **Engineering build · hold for review.** Ember-8 reached a routed GDSII and a proposed QFN48 wire map. The full stream has 573 KLayout markers and 1,458,064 supplemental Magic DRC boxes, transistor LVS covers the core, and electrical and assembly qualification remain open. No layout has been submitted for fabrication.
 
-The archived GDSII SHA-256 is `30df2b01d587047f8792fd7b1326b2324d1ac532c38617bce6bf1234b37e93ae`.
+The original run produced GDSII SHA-256 `30df2b01d587047f8792fd7b1326b2324d1ac532c38617bce6bf1234b37e93ae`.
 
-## Reopen or repeat the run
+## Repeat the run
 
-Extract the result archive to a separate directory and set `STORE` to its absolute `projects` path when starting the API. Open Ember-8 and select **Physical**. **Layout** displays the die, **Signoff** has the checks and source reports, and **Package** lets you search for a pin, follow its bond wire, and download the footprint. The viewer caps geometry for responsiveness. Use the downloaded GDS with KLayout for complete geometry.
+Create a project from the [Ember-8 template](EMBER.md) and select **Physical**. Once the build below finishes, inspect the results. **Layout** displays the die, **Signoff** has the checks and source reports, and **Package** lets you search for a pin, follow its bond wire, and download the footprint. The viewer caps geometry for responsiveness. Use the downloaded GDS with KLayout for complete geometry.
 
 For a new run, follow the worker setup in [DEVELOPMENT.md](DEVELOPMENT.md). Choose **SKY130 HD** with **Build clock tree**, turn on **SKY130A pad frame and signoff checks** and **Active GPIO, ESD clamps and QFN48**, then choose **Build and verify**. Run the testbench in Sandbox before physical implementation and select **Test routed gates** afterwards. The latter uses the routed core with the powered SKY130 functional GPIO model and ideal supplies. The supply clamp transistors and package parasitics are outside this digital simulation.
 
@@ -66,5 +66,5 @@ The provisional model uses 25 µm gold wire with 20% added length for loops, a r
 - The powered GPIO model expanded the Icarus executable to 10,306,648 bytes. The isolated worker now allows up to 16 MiB during packaged compilation and drops back to 8 MiB for execution. The 32 MiB temporary disk cap is unchanged.
 - PDNSim initially rejected zero via resistances. Loading the technology LEF resistances explicitly resolved the issue. Power and timing runs now stop on missing or malformed reports.
 - KLayout flagged 3 m1.2, 268 m1.3ab, 7 m2.2, 202 m2.3ab, 73 m3.3ab and 20 m4.5ab markers. Removing the routed core and all generated wires and rerunning these six spacing checks on the I/O ring reproduced all 573 markers. One M3 marker moved from the rotated VCCD pad into the parent report. Its two edges match in die coordinates. The comparison preserves every marker. No rule was waived and no PDK devices were edited.
-- The supplemental `scripts/check-die.tcl` run on the assembled die reported 1,458,064 boxes across 40 rule messages. LV to MV diffusion spacing accounted for 968,963 boxes. These are repeated geometry reports. The KLayout comparison does not establish the origin of the Magic findings. `review/full-magic.log` in the engineering archive contains rule counts and sample locations. KLayout LayoutDiff confirmed that this stream and the delivered stream have the same geometry and hierarchy. The Studio Magic metric is the separate core result.
+- The supplemental `scripts/check-die.tcl` run on the assembled die reported 1,458,064 boxes across 40 rule messages. LV to MV diffusion spacing accounted for 968,963 boxes. These are repeated geometry reports. The KLayout comparison does not establish the origin of the Magic findings. To collect rule counts and sample locations, run the supplemental script from your physical job directory with the SKY130A magicrc loaded and `CHIP_TOP=ember`. The Studio Magic metric is the separate core result.
 - Keep the design on hold until the library and deck have been reconciled and a qualified full-chip DRC and device LVS pass is available. Additional work includes ESD current-path and clamp sizing review, power-up sequencing, HBM/CDM, latch-up, pad timing, dynamic supply and electromigration checks, die-level antenna and density checks, fill, seal ring, scribe and vendor package approval.

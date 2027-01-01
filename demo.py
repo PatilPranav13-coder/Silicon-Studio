@@ -42,3 +42,27 @@ endmodule
     },
     tests=["tb.sv"],
 )
+
+
+def examples():
+    from pathlib import Path
+
+    def load(top, bench, files):
+        folder = Path(__file__).resolve().parent / "examples" / top
+        return dict(
+            name="Ember-8" if top == "ember" else "PWM controller",
+            top=top,
+            bench=bench,
+            files={f: (folder / f).read_text() for f in files},
+            tests=[bench + ".sv"],
+            clock="clk",
+            period=10,
+        )
+
+    return {
+        project["name"]: project
+        for project in [
+            load("ember", "tb", ["ember.v", "alu.v", "bank.v", "tb.sv"]),
+            load("pwm", "check_pwm", ["pwm.v", "check_pwm.sv"]),
+        ]
+    }

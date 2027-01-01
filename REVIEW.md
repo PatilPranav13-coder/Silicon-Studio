@@ -13,7 +13,7 @@ Starting in Chromium with New → Blank, I wrote a PWM module, selected the top,
 
 ## Remaining work in priority order
 
-1. Keep the backend private. Host filesystem isolation is unavailable in this Cloud runtime. Use only trusted designs. Add independent sandbox workers and access controls before sharing.
+1. Keep the backend private. Use the protected runner selected by setup and trusted designs only. Add authentication, project ownership and stronger isolation before sharing.
 2. Recover interrupted jobs, show the source and timestamp for each result, and add a source diff. Multiple tabs can still overwrite one another.
 3. Add elaborated instance hierarchy, clickable diagnostics, waveform decimation for large traces, and dedicated handling for unknown and high-impedance values.
 4. The original PWM review stopped at generic synthesis. See PHYSICAL.md for the subsequent Ember-8 layout demonstration and remaining signoff work.

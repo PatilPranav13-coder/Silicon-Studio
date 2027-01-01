@@ -700,3 +700,12 @@ nav {
 .drcGroup code {
   overflow-wrap: anywhere;
 }
+
+.safety-warning {
+  flex: none;
+  padding: 9px 16px;
+  color: #fff1ca;
+  background: #612609;
+  border-bottom: 1px solid #ffac61;
+  line-height: 1.5;
+}

@@ -1,1 +1,1 @@
-module.exports={plugins:{tailwindcss:{content:['./app/*.tsx']}}}
+export default { plugins: { tailwindcss: { content: ["./app/*.tsx"] } } };

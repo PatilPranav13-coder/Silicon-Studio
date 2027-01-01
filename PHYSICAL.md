@@ -4,11 +4,11 @@ For the subsequent padded SKY130A run, see [signoff and timing verification](SIG
 
 Silicon Studio implements a **digital standard-cell block** from Verilog or synthesizable SystemVerilog. This is a local engineering workflow. The generated stream contains the circuit and routed geometry. A fabricated chip would also need appropriate I/O and power pads, packaging, a qualified process, electrical and physical signoff, and additional verification.
 
-## Reopen the Ember-8 demonstration
+## Build the Ember-8 demonstration
 
-Use a separate project store to avoid replacing work with the same project ID. Unzip the physical project archive into an empty directory and start the backend with STORE pointing at its projects subdirectory. Select Ember-8 under Open. The saved layouts, reports and waveforms work without rerunning the tools.
+Install the [physical and Sandbox workers](DEVELOPMENT.md#physical-design-and-sandbox). Create a project from the [Ember-8 template](EMBER.md). The example starts with source files and an empty history. To reproduce both core layouts, use steps 4 and 5 below for each kit with pad frame checks disabled. Run **Sandbox → Test routed gates** for each completed layout.
 
-1. Select **Physical** and open **Layout**. The initial result uses Nangate45. Both completed implementations are in Run history. Select a Physical entry to inspect that specific layout. Selecting a result leaves the current design settings unchanged. The earlier layout warning is expected if the PDK differs.
+1. Select **Physical** and open **Layout**. After each build the completed implementation appears in Run history. Select a Physical entry to inspect that specific layout. Selecting a result leaves the current design settings unchanged. The earlier layout warning is expected if the PDK differs.
 2. Select **Floorplan**, **Placement**, **Clock tree** or **GDSII**. Drag the die to pan, zoom with the controls and use Fit chip to reset. Filter by instance or cell master under Cells. Layers can be hidden independently. Routing demand shows global route usage and overflow by layer.
 3. Use **Export GDSII** or download the corresponding DEF, SPEF, mapped and routed netlists, constraints, deck results and logs in Report. A download always belongs to the selected completed job. The layout preview has a geometry budget and indicates omissions. The GDSII stream contains the complete hierarchy.
 4. To rerun, select **Physical → Setup**. Choose a validated library, leave fixed core dimensions at zero for automatic sizing, or enter both dimensions in µm. The margin is added on each side. OpenROAD snaps rows to legal sites. The default target utilization is 35%, placement density is 60%, and margin is 4 µm. The minimum side is 36 µm on Nangate45 or 76 µm on SKY130HD for the supplied power grids.

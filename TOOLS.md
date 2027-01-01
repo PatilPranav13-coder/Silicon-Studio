@@ -1,7 +1,7 @@
 # EDA adapters
-On Debian 13 install verilator, yosys, build-essential, perl, util-linux and libseccomp2. The workspace also supports Debian packages extracted under eda/usr. Restart the API after installation. Check verilator --version and yosys -V.
+For a host installation on Debian 13, install verilator, yosys, build-essential, perl, util-linux, linux-libc-dev and libseccomp2 before running `./setup.sh`. The Docker runner installs the compiler tools in its own image. The workspace also supports Debian packages extracted under eda/usr. Restart the API after installation. Check verilator --version and yosys -V.
 
-Verilator 5.032 (Artistic 2.0 or LGPLv3) checks design sources with --lint-only. Simulation uses --binary --timing --trace and executes the generated testbench. Write trace.vcd with $dumpfile and $dumpvars and end with $finish. See verilator --help.
+Verilator 5.032 (Artistic 2.0 or LGPLv3) checks design sources with --lint-only. Simulation uses --binary --timing --trace and executes the generated testbench. End with $finish. Writing trace.vcd with $dumpfile and $dumpvars is optional. See verilator --help.
 
 Yosys 0.52 (ISC) reads the synthesizable SystemVerilog subset and runs synth -noabc, stat, write_verilog and write_json. Inspect generic gates in netlist.v and cell connectivity in cells.json. See yosys -p 'help synth'. No technology mapping or timing signoff.
 
@@ -9,10 +9,10 @@ The separate Physical command runs the OpenROAD flow described below.
 
 ## Optional mapped analysis
 
-The Analyze adapter uses Debian berkeley-abc 1.01 and OpenSTA 2.0.17 (sta). Check with `berkeley-abc -c version` and `sta -version`. OpenSTA is GPLv3+, ABC uses multiple licenses listed in its Debian copyright file. Install these tools into /usr/bin or extract Debian packages under eda/usr. The optional profile uses the [OpenROAD Flow Scripts Nangate45 typical Liberty file](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/master/flow/platforms/nangate45). Review its terms before use. The library is not bundled.
+The Analyze adapter uses Debian berkeley-abc 1.01 or the yosys-abc binary supplied with Yosys, plus OpenSTA 2.0.17 (sta). The Docker image includes yosys-abc and OpenSTA. Check with `berkeley-abc -c version` and `sta -version`. OpenSTA is GPLv3+, ABC uses multiple licenses listed in its Debian copyright file. Install these tools into /usr/bin or extract Debian packages under eda/usr. The optional profile uses the [OpenROAD Flow Scripts Nangate45 typical Liberty file](https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/tree/master/flow/platforms/nangate45). Review its terms before use. The library is not bundled.
 
     mkdir -p eda/usr
-    curl -fL https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/master/flow/platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib -o eda/usr/nangate.lib
+    curl -fL https://raw.githubusercontent.com/The-OpenROAD-Project/OpenROAD-flow-scripts/1c2948c95624a25774aedc459500cb53ee7d5f90/flow/platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib -o eda/usr/nangate.lib
     sha256sum eda/usr/nangate.lib
 
 The supported checksum is 8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1. Restart the API after installing tools. Analysis rejects missing and mismatched libraries. This is a single educational library profile, without a foundry rule deck.

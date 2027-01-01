@@ -56,6 +56,7 @@ def job(
     physical=False,
     stage=None,
     gpio_compile=False,
+    compiled=False,
 ):
     token = "silicon-" + uuid.uuid4().hex
     cmd = [
@@ -80,24 +81,29 @@ def job(
         "--log-driver",
         "none",
         "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,mode=1777,size=" + ("512m" if physical else "32m"),
+        (
+            "/tmp:rw,exec,nosuid,nodev,mode=1777,size=256m"
+            if compiled
+            else "/tmp:rw,noexec,nosuid,nodev,mode=1777,size="
+            + ("512m" if physical else "32m")
+        ),
         "--ulimit",
         "core=0",
         "--ulimit",
         "nofile=512",
         "--ulimit",
-        "nproc=128" if physical else "nproc=32",
+        "nproc=128" if physical or compiled else "nproc=32",
         "--ulimit",
         (
             "fsize=67108864"
             if physical
-            else "fsize=16777216" if gpio_compile else "fsize=8388608"
+            else "fsize=16777216" if gpio_compile or compiled else "fsize=8388608"
         ),
         "--ulimit",
         (
             "cpu=3000"
             if physical and timeout > 540
-            else "cpu=300" if physical else "cpu=8"
+            else "cpu=300" if physical else "cpu=45" if compiled else "cpu=8"
         ),
         "-w",
         "/tmp",
@@ -119,7 +125,7 @@ def job(
         *args,
     ]
     data = pack(items)
-    limit = 128 * 1024**2 if physical else 9 * 1024**2
+    limit = (128 if physical else 49 if compiled else 9) * 1024**2
     bad = threading.Event()
     with output.open("wb") as target, sp.Popen(
         cmd, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE
@@ -180,6 +186,9 @@ def job(
             raise ValueError(f"Isolated job exited {proc.returncode}. See Console.")
 
 
+NO_TRACE = b"\nNo trace.vcd emitted. Use $dumpfile and $dumpvars for waveforms.\n"
+
+
 def simulate(p, src, d, log, image, gpio_compile=False):
     if not p.tests:
         raise ValueError("Add a testbench to Sandbox first")
@@ -209,9 +218,20 @@ if [ -f trace.vcd ] && [ ! -L trace.vcd ]; then cat trace.vcd; fi"""
     if re.search(rb"^(?:ERROR|FATAL): ", (d / "log").read_bytes(), re.M):
         raise ValueError("Testbench reported a simulation error")
     if not output.stat().st_size:
-        log.write(
-            b"\nNo trace.vcd emitted. Use $dumpfile and $dumpvars for waveforms.\n"
-        )
+        log.write(NO_TRACE)
+
+
+def unpack(archive, tmp, outputs, limit=64 * 1024**2):
+    pending = set(outputs)
+    with tarfile.open(archive, mode="r:") as tar:
+        for f in tar:
+            if not f.isreg() or f.name not in pending or f.size > limit or f.issparse():
+                raise ValueError("Invalid artifact")
+            pending.remove(f.name)
+            with (tmp / f.name).open("wb") as dst:
+                shutil.copyfileobj(tar.extractfile(f), dst)
+    if pending:
+        raise ValueError("Incomplete worker output")
 
 
 def physical(p, src, d, tmp, log, image, stage):
@@ -259,21 +279,7 @@ def physical(p, src, d, tmp, log, image, stage):
         True,
         stage,
     )
-    pending = set(outputs)
-    with tarfile.open(archive, mode="r:") as tar:
-        for f in tar:
-            if (
-                not f.isreg()
-                or f.name not in pending
-                or f.size > 64 * 1024**2
-                or f.issparse()
-            ):
-                raise ValueError("Invalid artifact")
-            pending.remove(f.name)
-            with (tmp / f.name).open("wb") as dst:
-                shutil.copyfileobj(tar.extractfile(f), dst)
-    if pending:
-        raise ValueError("Incomplete physical run")
+    unpack(archive, tmp, outputs)
     summary = json.loads((tmp / "layout.json").read_text())
     if summary["top"] != p.top or summary["platform"] != key:
         raise ValueError("Run mismatch")

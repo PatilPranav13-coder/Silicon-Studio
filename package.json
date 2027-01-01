@@ -5,15 +5,15 @@
   "main": "index.js",
   "scripts": {
     "test": "node vcd.test.mjs && tsc --noEmit",
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
     "postinstall": "mkdir -p public && cp -r node_modules/monaco-editor/min/vs public/ && cp node_modules/elkjs/lib/elk-worker.min.js public/"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -21,7 +21,7 @@
     "elkjs": "^0.10.0",
     "lucide-react": "^1.98.0",
     "monaco-editor": "^0.52.2",
-    "next": "^15.5.31",
+    "next": "16.5.3",
     "postcss": "^8.5.35",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

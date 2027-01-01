@@ -1,1 +1,14 @@
-export default {devIndicators:false,async rewrites(){return [{source:'/api/:path*',destination:'http://127.0.0.1:8010/api/:path*'}]}}
+export default {
+  devIndicators: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+        ],
+      },
+    ];
+  },
+};
