@@ -1,0 +1,162 @@
+{
+  "nangate45": {
+    "label": "FreePDK45 \u00b7 Nangate",
+    "node": 45,
+    "corner": "Typical \u00b7 1.10 V \u00b7 25 \u00b0C",
+    "site": "FreePDK45_38x28_10R_NP_162NW_34O",
+    "buffer": "CLKBUF_X3",
+    "fillers": "FILLCELL_X1 FILLCELL_X2 FILLCELL_X4 FILLCELL_X8 FILLCELL_X16 FILLCELL_X32",
+    "TAP_CELL_NAME": "TAPCELL_X1",
+    "horizontal": "metal5",
+    "vertical": "metal6",
+    "MIN_ROUTING_LAYER": "metal2",
+    "MIN_CLK_ROUTING_LAYER": "metal4",
+    "MAX_ROUTING_LAYER": "metal10",
+    "minimum": 36,
+    "ties": "LOGIC1_X1 Z LOGIC0_X1 Z",
+    "buf": "BUF_X1 A Z",
+    "files": {
+      "tech.lef": [
+        "flow/platforms/nangate45/lef/NangateOpenCellLibrary.tech.lef",
+        "834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2"
+      ],
+      "cells.lef": [
+        "flow/platforms/nangate45/lef/NangateOpenCellLibrary.macro.mod.lef",
+        "a43aea339f12a57a63497783e508ba16f3da2dc056d3247dec7d99707c2dedef"
+      ],
+      "cells.lib": [
+        "flow/platforms/nangate45/lib/NangateOpenCellLibrary_typical.lib",
+        "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1"
+      ],
+      "cells.gds": [
+        "flow/platforms/nangate45/gds/NangateOpenCellLibrary.gds",
+        "7fdbd7f4e46283fdd9b9a369e1cae1a7f6f742c8e75cfe943c17f451626fe8e8"
+      ],
+      "tech.lyt": [
+        "flow/platforms/nangate45/FreePDK45.lyt",
+        "45382e7c1ad2c3727fec79fc0249dceff8ce8fab8ef815017ad5de3350a87a12"
+      ],
+      "rules.py": [
+        "flow/platforms/nangate45/drc/FreePDK45_drc.py",
+        "5726891d685002a24c3dbb01f7be73abc4553238b30fe100648c3dd31a874b51"
+      ],
+      "pdn.tcl": [
+        "flow/platforms/nangate45/grid_strategy-M1-M4-M7.tcl",
+        "7a4db980e37d5cd4329f14b734ad612825d14a0365a3d2ada8d8b8fe62e4f3cf"
+      ],
+      "global_connect.tcl": [
+        "flow/platforms/nangate45/global_connect.tcl",
+        "681114d6fe590a7ca0583d9807a487e00a97bf354c5ef59fb1e39d619f2930ee"
+      ],
+      "make_tracks.tcl": [
+        "flow/platforms/nangate45/make_tracks.tcl",
+        "8f8fbff8d8e0dfd232307058f6766973742e36f8f27bd1c717ea001e142cba99"
+      ],
+      "setRC.tcl": [
+        "flow/platforms/nangate45/setRC.tcl",
+        "521df813bf4da9d7400df33e3f680c9a328cc720830dbfca1188083741503fa5"
+      ],
+      "rcx_patterns.rules": [
+        "flow/platforms/nangate45/rcx_patterns.rules",
+        "2f65fafbe2c704b378563c53a680b93cef080c2799997019d43df7d1e5a563e9"
+      ],
+      "fastroute.tcl": [
+        "flow/platforms/nangate45/fastroute.tcl",
+        "6ee39fe360a870b0dd4731a206882d2a2b6c1e54ad8612152460e36c9e95e0dc"
+      ],
+      "tapcell.tcl": [
+        "flow/platforms/nangate45/tapcell.tcl",
+        "ed63997dc12c57c5542e4058338c63e63b13773ded5e0f4b261ac41f769299c0"
+      ],
+      "def2stream.py": [
+        "flow/util/def2stream.py",
+        "85329ed204e018a8c74ec19dcca9f7dfaa062c7f984c24110fd511e29cb597e7"
+      ],
+      "klayout_drc.py": [
+        "flow/util/klayout_drc.py",
+        "56ff67366faee21443b5905faaf095418ca77ac879ebcff6544e7b021025af09"
+      ]
+    },
+    "revision": "1c2948c95624a25774aedc459500cb53ee7d5f90"
+  },
+  "sky130hd": {
+    "label": "SKY130 \u00b7 High density",
+    "node": 130,
+    "corner": "TT \u00b7 1.80 V \u00b7 25 \u00b0C",
+    "site": "unithd",
+    "buffer": "sky130_fd_sc_hd__clkbuf_4",
+    "fillers": "sky130_fd_sc_hd__fill_1 sky130_fd_sc_hd__fill_2 sky130_fd_sc_hd__fill_4 sky130_fd_sc_hd__fill_8",
+    "TAP_CELL_NAME": "sky130_fd_sc_hd__tapvpwrvgnd_1",
+    "horizontal": "met3",
+    "vertical": "met2",
+    "MIN_ROUTING_LAYER": "met1",
+    "MIN_CLK_ROUTING_LAYER": "met3",
+    "MAX_ROUTING_LAYER": "met5",
+    "minimum": 76,
+    "ties": "sky130_fd_sc_hd__conb_1 HI sky130_fd_sc_hd__conb_1 LO",
+    "buf": "sky130_fd_sc_hd__buf_4 A X",
+    "files": {
+      "tech.lef": [
+        "flow/platforms/sky130hd/lef/sky130_fd_sc_hd.tlef",
+        "8e99b4e8b016db0713029ebcae6b2cc2aedd9c2c49682e2f23521dd0b1a2085e"
+      ],
+      "cells.lef": [
+        "flow/platforms/sky130hd/lef/sky130_fd_sc_hd_merged.lef",
+        "957ab0ab4e7a7ae260efd356ed39e5355f18331140f7797c609cd603b75554fe"
+      ],
+      "cells.lib": [
+        "flow/platforms/sky130hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+        "ec0e1067a35c8bf20b11e58d1e8ac53326067e4dac84a125cc1b917a3518d0d9"
+      ],
+      "cells.gds": [
+        "flow/platforms/sky130hd/gds/sky130_fd_sc_hd.gds",
+        "15240e34c50e42419336c0f3f498aaeac1e1e403c62134c0eee088225b69dc13"
+      ],
+      "tech.lyt": [
+        "flow/platforms/sky130hd/sky130hd.lyt",
+        "8f1b3d1679f3d195658bea0359eb01f32694628858eda1a8a5c6bf1b30da836a"
+      ],
+      "rules.py": [
+        "flow/platforms/sky130hd/drc/sky130hd_drc.py",
+        "6668d7523c5ec82c30b151dbacb5c7ebcf4c71ce74a699bcd5f565f5e58c4e94"
+      ],
+      "pdn.tcl": [
+        "flow/platforms/sky130hd/pdn.tcl",
+        "9eaae847e8a513ab9b167ad23e81d44f3d8685e84f7f0e44592fbbecb3c01716"
+      ],
+      "global_connect.tcl": [
+        "flow/platforms/sky130hd/global_connect.tcl",
+        "0445fb14dd1edd56ec49da41a9498499a9c33ddf12262143c48d0f48495a5130"
+      ],
+      "make_tracks.tcl": [
+        "flow/platforms/sky130hd/make_tracks.tcl",
+        "b4b280f0d5f3d52007e2531d2abd74d7f4aa600ceb9fffdf3041c781fe82ad8c"
+      ],
+      "setRC.tcl": [
+        "flow/platforms/sky130hd/setRC.tcl",
+        "6aeade350bf498177ea61506db8849a064a71848b05c18ad6a6e1fc5d62c962a"
+      ],
+      "rcx_patterns.rules": [
+        "flow/platforms/sky130hs/rcx_patterns.rules",
+        "d5bd9b1077ceac9929416abca272a6d52e51cd9a575453a31d129817bb286476"
+      ],
+      "fastroute.tcl": [
+        "flow/platforms/sky130hd/fastroute.tcl",
+        "a84110f70e0ff1540f4cfed6730d56b3011c6c06a6c897a4bd600522bb175dd3"
+      ],
+      "tapcell.tcl": [
+        "flow/platforms/sky130hd/tapcell.tcl",
+        "7f25277b66bcbc7d7cb9f0984d4df759f3f8d7cf59badbb07ce742a265507fcf"
+      ],
+      "def2stream.py": [
+        "flow/util/def2stream.py",
+        "85329ed204e018a8c74ec19dcca9f7dfaa062c7f984c24110fd511e29cb597e7"
+      ],
+      "klayout_drc.py": [
+        "flow/util/klayout_drc.py",
+        "56ff67366faee21443b5905faaf095418ca77ac879ebcff6544e7b021025af09"
+      ]
+    },
+    "revision": "1c2948c95624a25774aedc459500cb53ee7d5f90"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+.next/
+projects/
+eda/
+guard
+public/vs/
+*.tsbuildinfo
+__pycache__/
+.pytest_cache/
+public/elk-worker.min.js
+
+# Local configuration and development environments
+.env
+.env.*
+!.env.example
+.venv/
