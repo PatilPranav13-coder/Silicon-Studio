@@ -7,10 +7,70 @@ from browser_login import sign_in
 
 URL = "http://127.0.0.1:3000"
 
+
+def external_link(browser):
+    # 127.0.0.1 and localhost are different sites even on the same machine.
+    page = browser.new_page()
+    source = URL + "/test-link"
+    target = "http://localhost:3000/"
+    page.route(
+        source,
+        lambda route: route.fulfill(
+            content_type="text/html", body=f'<a href="{target}">Open Studio</a>'
+        ),
+    )
+    page.goto(source)
+    page.unroute(source)
+    with page.expect_response(target) as response:
+        page.get_by_role("link").click()
+    assert response.value.status == 200
+    assert response.value.request.all_headers()["sec-fetch-site"] == "cross-site"
+    expect(page.get_by_role("heading", name="Sign in")).to_be_visible(timeout=30000)
+    page.close()
+
+
+def narrow_toolbars(page):
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True)
+
+    def reachable(control):
+        control.scroll_into_view_if_needed()
+        expect(control).to_be_in_viewport(ratio=0.98)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    for width in (940, 720, 375):
+        page.set_viewport_size({"width": width, "height": 760})
+        reachable(button("Sandbox"))
+        button("Sandbox").click()
+        reachable(button("Run sandbox"))
+        button("Physical").click()
+        reachable(page.locator(".physical > .cbar .primary"))
+        button("Logic").click()
+        reachable(button("Create HDL"))
+        button("Timing").click()
+        reachable(button("Timing"))
+        page.locator(".center > .tabs button").last.click()
+    page.set_viewport_size({"width": 568, "height": 360})
+    reachable(button("Sandbox"))
+    assert page.locator("nav").evaluate("el => el.scrollLeft > 0")
+    page.set_viewport_size({"width": 375, "height": 760})
+    button("Explorer").click()
+    expect(page.locator("article > aside").first).to_be_visible()
+    page.locator("aside button.selected").first.click()
+    expect(page.locator("article > aside").first).to_be_hidden()
+    button("Properties").click()
+    expect(page.locator("aside.right")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("aside.right")).to_be_hidden()
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.locator("aside.right")).to_be_visible()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=shutil.which("chromium") or shutil.which("google-chrome")
     )
+    external_link(browser)
     errors = []
     password = secrets.token_urlsafe(24)
     parties = []
@@ -29,6 +89,7 @@ with sync_playwright() as pw:
         projects = page.request.get(URL + "/api").json()["projects"]
         key = next(k for k, v in projects.items() if v == template)
         parties.append((page, name, key, template))
+    narrow_toolbars(parties[0][0])
     for page, *_ in parties:
         page.get_by_role("button", name="Verify", exact=True).click()
     for (page, name, key, design), (_, _, other, foreign) in (parties, parties[::-1]):

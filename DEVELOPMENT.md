@@ -14,7 +14,7 @@ Start the API in one terminal and the UI in another.
 
     npm run dev
 
-Visit [Studio](http://127.0.0.1:3000) and create an account. See [account setup and migration](ACCOUNTS.md) for older projects and administrator access. For a production build on loopback, run `npm run build` and `npm start`. Both servers accept only localhost, 127.0.0.1 or IPv6 loopback authorities on their respective fixed ports. Use plain HTTP on the same origin. Requests with a foreign Origin, an opaque origin or cross-site Fetch Metadata are denied. Non-browser clients without Origin must still use an approved Host. Sign in before accessing the API. Keep both services private and use trusted HDL.
+Visit [Studio](http://127.0.0.1:3000) and create an account. See [account setup and migration](ACCOUNTS.md) for older projects and administrator access. For a production build on loopback, run `npm run build` and `npm start`. Both servers accept only localhost, 127.0.0.1 or IPv6 loopback authorities on their respective fixed ports. Use plain HTTP on the same origin. A link from another site can open the home page in a top-level tab. Only a document navigation using `GET /` gets this exception. Cross-site API requests, embedded frames and writes are blocked. A foreign or opaque Origin is always rejected. Non-browser clients without Origin must still use an approved Host. Sign in before accessing the API. Keep both services private and use trusted HDL.
 
 **Leave TRUSTED_LOCAL unset.** Setting it to 1 requests an unsafe runner. Studio refuses native jobs in that mode. The UI and API startup log warn when it is active. Stop the API, unset the flag and restart. If neither protected runner works, native jobs fail closed. Check Docker access, rerun setup and restart the API.
 
@@ -28,7 +28,9 @@ Activate the environment with `source .venv/bin/activate` before the remaining P
     python scripts/check-local-access.py --accounts
     python scripts/check-local-access.py --dev
 
-The live HTTP checks launch both servers with a temporary store. The optional `--accounts` flag uses Chromium or Google Chrome to test two concurrent accounts, independent Verify jobs, private downloads, quotas, deletion and sign-in. With the Docker compiler, run `python scripts/check-recovery.py` to kill a disposable API mid-run and check queue recovery and snapshot retry. The backend suite runs actual protected Verilator and Yosys jobs. Optional tests require the separately installed workers, process kits or local results described below. CI builds and tests a clean checkout on Ubuntu.
+The live HTTP checks launch both servers with a temporary store. The optional `--accounts` flag uses Chromium or Google Chrome to test two concurrent accounts, independent Verify jobs, private downloads, quotas, deletion and sign-in. With the Docker compiler, run `python scripts/check-recovery.py` to kill a disposable API mid-run and check queue recovery and snapshot retry. The backend suite runs actual protected Verilator and Yosys jobs. Optional tests require the separately installed workers, process kits or local results described below. CI builds and tests a clean checkout on Ubuntu. Browser coverage includes a link from a different site and toolbar access at 375, 720 and 940 pixels.
+
+The [Ember-8 physical workflow](.github/workflows/physical.yml) runs Mondays at 04:17 UTC, on changes to the workflow or its worker installers on main, and on manual dispatch. It installs the physical and simulation workers and both PDKs, routes the core on Nangate45 and SKY130HD, reads back each GDSII, checks routing, DRC, setup and hold, and tests the routed netlists in Icarus. Active I/O and full signoff require the additional workers described below.
 
 The **New** dialog offers Ember-8 and PWM controller from [examples](examples). Each starts a fresh project with the HDL, testbench and settings. Simulations that exit cleanly without `trace.vcd` open Console. Add `$dumpfile("trace.vcd")` and `$dumpvars(0, tb)` to a bench named `tb` for waveforms.
 
@@ -95,4 +97,6 @@ After building [Ember-8 with active GPIOs](TAPEOUT.md#repeat-the-run), set `RUN`
     PYTHONPATH=eda/py python -m pytest -q test_tapeout.py
     python tapeout_browser.py
 
-The origin comparison uses the locally installed SKY130HD KLayout engine. Its second argument is a new report file. The original full-die report remains intact. The browser test expects the active Ember project on the local servers, with the development UI on port 3000.
+The origin comparison uses the locally installed SKY130HD KLayout engine. Its second argument is a new report file. The original full-die report remains intact. The checker exits with code 1 if either layout contains unmatched markers. It prints the first ten discrepancies per layout and saves the complete comparison in the adjacent JSON file. `different` lists extra full-die findings and `unroutedOnly` lists unmatched ring findings, each with cell, rule and geometry. `transformed` records exact child-to-parent edge matches. Keep the JSON with both reports and the GDSII to investigate differences across builds. The JSON includes SHA-256 hashes and the KLayout version. A match explains marker origin and grants no waiver.
+
+The browser test expects the active Ember project on the local servers, with the development UI on port 3000.

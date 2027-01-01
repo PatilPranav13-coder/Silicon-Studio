@@ -4,6 +4,8 @@ import {
   Cpu,
   UserRound,
   FolderOpen,
+  PanelLeft,
+  PanelRight,
   Save,
   Plus,
   Play,
@@ -68,6 +70,7 @@ function Studio() {
     [jump, go] = useState<ReturnType<typeof diagnostics>[number]>(),
     [logSource, record] = useState("");
   const [metrics, M] = useState<Metrics>();
+  const [drawer, setDrawer] = useState<"files" | "properties" | "">("");
   const [canvas, draw] = useState(false);
   const [mode, screen] = useState(""),
     [layout, setLayout] = useState<Layout>(),
@@ -82,6 +85,7 @@ function Studio() {
     const g = ++generation.current;
     const { project, runs } = await api("/" + id);
     if (g !== generation.current) return;
+    setDrawer("");
     M(undefined);
     setLayout(undefined);
     origin("");
@@ -363,7 +367,10 @@ function Studio() {
             ).catch(fail);
         }
       }
-      if (e.key === "Escape") D("");
+      if (e.key === "Escape") {
+        D("");
+        setDrawer("");
+      }
     }
     window.addEventListener("keydown", shortcut, true);
     return () => window.removeEventListener("keydown", shortcut, true);
@@ -425,28 +432,42 @@ function Studio() {
         </div>
       )}
       <header>
+        <button
+          className="panel-toggle"
+          title="Explorer"
+          aria-label="Explorer"
+          aria-expanded={drawer === "files"}
+          onClick={() => setDrawer(drawer === "files" ? "" : "files")}
+        >
+          <PanelLeft />
+        </button>
         <Cpu className="brand" />
         <b>Silicon Studio</b>
         <em />{" "}
         <button disabled={busy} onClick={commands["Open project"]}>
           <FolderOpen />
-          {p.name}
+          <span className="project-name" title={p.name}>
+            {p.name}
+          </span>
           <ChevronDown />
         </button>
         <span className="grow" />
         <button
+          title="Commands (Ctrl K)"
+          aria-label="Commands"
           onClick={() => {
             D("Commands");
             Q("");
           }}
         >
           <Search />
-          Commands <kbd>Ctrl K</kbd>
+          <span>Commands</span> <kbd>Ctrl K</kbd>
         </button>
         <button title="Toggle theme" onClick={commands["Toggle theme"]}>
           <Sun />
         </button>
         <button
+          title={"Account for " + session.username}
           aria-label={"Account for " + session.username}
           onClick={async () => {
             try {
@@ -459,10 +480,23 @@ function Studio() {
           }}
         >
           <UserRound />
-          {session.username}
+          <span>{session.username}</span>
         </button>
+        {!mode && !diagram && (
+          <button
+            className="panel-toggle"
+            title="Properties"
+            aria-label="Properties"
+            aria-expanded={drawer === "properties"}
+            onClick={() =>
+              setDrawer(drawer === "properties" ? "" : "properties")
+            }
+          >
+            <PanelRight />
+          </button>
+        )}
       </header>
-      <nav>
+      <nav onClick={() => setDrawer("")}>
         {[
           ["New project", Plus],
           ["Open project", FolderOpen],
@@ -487,18 +521,37 @@ function Studio() {
           </button>
         ))}
         <span className="grow" />
-        {busy ? progress : status}
+        <span role="status">{busy ? progress : status}</span>
       </nav>
-      <article>
+      <article data-drawer={drawer}>
+        {drawer && (
+          <button
+            className="drawer-dismiss"
+            aria-label="Close panel"
+            onClick={() => setDrawer("")}
+          />
+        )}
         <Explorer
           p={p}
           file={file}
           jobs={jobs}
           busy={busy}
-          add={add}
-          select={selectFile}
-          inspect={(j) => inspect(j).catch(fail)}
-          retry={(job) => run(job.action, undefined, job)}
+          add={(test) => {
+            setDrawer("");
+            add(test);
+          }}
+          select={(f) => {
+            setDrawer("");
+            selectFile(f);
+          }}
+          inspect={(j) => {
+            setDrawer("");
+            inspect(j).catch(fail);
+          }}
+          retry={(job) => {
+            setDrawer("");
+            run(job.action, undefined, job);
+          }}
         />
         <section className={mode === "Physical" ? "center fab" : "center"}>
           <div className="tabs">
