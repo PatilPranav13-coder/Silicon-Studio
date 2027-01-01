@@ -73,6 +73,24 @@ def server(port, command, env):
 
 def check():
     request(3000, "/")
+    for site in ("same-site", "cross-site"):
+        link = {
+            "Sec-Fetch-Site": site,
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "document",
+        }
+        request(3000, "/?from=link", headers=link)
+        for port in (3000, 8010):
+            request(port, "/api", headers=link, status=403)
+            request(port, "/api/auth/session", headers=link, status=403)
+            request(port, "/", method="POST", headers=link, status=403)
+        for invalid in (
+            {"Sec-Fetch-Dest": "iframe"},
+            {"Sec-Fetch-Mode": "cors"},
+            {"Origin": "https://foreign.invalid"},
+            {"Host": "foreign.invalid"},
+        ):
+            request(3000, "/", headers={**link, **invalid}, status=403)
     for port in (3000, 8010):
         for headers in [
             {"Host": "foreign.invalid", "X-Forwarded-Host": f"localhost:{port}"},

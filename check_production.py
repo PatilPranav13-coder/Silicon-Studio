@@ -136,6 +136,15 @@ def boundary(client, plain):
     assert r.headers["strict-transport-security"] == "max-age=31536000"
     assert "sha256-" in r.headers["content-security-policy"]
     assert r.headers["x-content-type-options"] == "nosniff"
+    link = {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document",
+    }
+    client.request("GET", "/", headers=link)
+    client.request("GET", "/api", status=403, headers=link)
+    client.request("POST", "/", status=403, headers=link)
+    client.request("GET", "/", status=403, headers={**link, "Sec-Fetch-Dest": "iframe"})
     for path in ("/", "/api"):
         client.request("GET", path, status=421, headers={"Host": "wrong.invalid"})
         client.request(

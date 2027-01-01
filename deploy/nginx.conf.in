@@ -45,6 +45,12 @@ http {
         "" 0;
         "@ORIGIN@" 0;
     }
+    # External links may open the top-level app document only.
+    map "$http_sec_fetch_site:$request_method:$uri:$http_sec_fetch_mode:$http_sec_fetch_dest" $reject_site {
+        default 1;
+        ~^(same-origin|none|): 0;
+        ~^(cross-site|same-site):GET:/:navigate:document$ 0;
+    }
     upstream studio { server unix:@SOCKET@; }
     server {
         listen @BIND@:@HTTP_PORT@;
@@ -64,7 +70,7 @@ http {
         ssl_session_tickets off;
         if ($http_host != "@AUTHORITY@") { return 421; }
         if ($reject_origin) { return 403; }
-        if ($http_sec_fetch_site = cross-site) { return 403; }
+        if ($reject_site) { return 403; }
         limit_conn conns 32;
         limit_conn total 128;
         add_header Strict-Transport-Security "max-age=31536000" always;
