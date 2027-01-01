@@ -18,7 +18,16 @@ for path in y/yosys/yosys_0.52-2 b/berkeley-abc/berkeley-abc_1.01+20221019git70c
   echo "$sum  $tmp/tool.deb" | sha256sum -c -
   dpkg-deb -x "$tmp/tool.deb" eda
 done
-python -m pip install --upgrade --target eda/py klayout==0.30.14
+# The wheel also ships a data/klayout/py.typed file. pip --target --upgrade
+# can replace the whole package with that directory. Install into a fresh
+# prefix so the data files stay separate, then verify the worker import path.
+python -m pip install --ignore-installed --no-deps --only-binary=:all: --prefix "$tmp/klayout" klayout==0.30.14
+package=$(find "$tmp/klayout" -path '*/klayout/__init__.py' -print -quit)
+test -n "$package"
+site=${package%/klayout/__init__.py}
+PYTHONPATH="$site" python -S -c 'import klayout.db, klayout.rdb; assert klayout.db.__version__ == "0.30.14"'
+mkdir -p eda/py
+cp -a "$site"/. eda/py/
 python scripts/pack-tools.py
 python pdks.py install nangate45
 python pdks.py install sky130hd
