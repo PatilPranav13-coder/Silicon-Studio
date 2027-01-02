@@ -103,3 +103,117 @@ def test_preserve_original_report(tmp_path):
     with pytest.raises(SystemExit) as error:
         main([str(tmp_path), str(alias)])
     assert error.value.code == 2 and source.read_text() == "original"
+
+
+def test_control_keeps_shared_hierarchy_and_detects_modified_metal():
+    from flow.io_origin import changed_masters, isolated_masters
+
+    library = db.Layout()
+    library.dbu = 0.001
+    common = library.create_cell("common")
+    metal = library.layer(68, 20)
+    common.shapes(metal).insert(db.Box(-1000, 0, 1200, 3200))
+    names = [PAD, "second"]
+    for name in names:
+        master = library.create_cell(name)
+        master.insert(db.CellInstArray(common.cell_index(), db.Trans()))
+    library.create_cell("unused")
+    isolated_masters(library, names)
+    assert library.cell("unused") is None
+    assert library.cells() >= 4
+    cells = list(library.top_cell().each_inst())
+    assert len(cells) == 2
+    assert cells[1].bbox().left - cells[0].bbox().right == 100000
+    assert len([c for c in library.each_cell() if c.name.startswith("common")]) == 1
+
+    die = library.dup()
+    die.top_cell().shapes(die.layer(71, 20)).insert(db.Box(0, 0, 100, 100))
+    assert not changed_masters(library, die, names)
+    die.cell("common").shapes(metal).insert(db.Box(1200, 0, 1201, 3200))
+    assert changed_masters(library, die, names) == names
+
+
+def test_drc_log_counts_records_but_signoff_counts_multiplicity(tmp_path):
+    from flow.inspect_layout import verified_marker_count
+
+    path = tmp_path / "checks.lyrdb"
+    report(path, [(PAD, LOCAL, 2), ("ember", ROTATED, 1)])
+    tree = ET.parse(path)
+    ET.SubElement(tree.getroot(), "top-cell").text = "ember"
+    tree.write(path)
+    log = "    2.6s Total violations: 2\n"
+    assert verified_marker_count(path, log, "ember") == 3
+    for other in ("", "Total violations: 0", log + log):
+        with pytest.raises(ValueError, match="disagree"):
+            verified_marker_count(path, other, "ember")
+    with pytest.raises(ValueError, match="disagree"):
+        verified_marker_count(path, log, "unrelated")
+
+
+def test_distinct_placed_markers_cannot_reuse_one_reference(check):
+    code, data = check(
+        [("ember", ROTATED, 1), ("ember", ROTATED.replace("7,21;", "7,21.001;"), 1)],
+        [(PAD, LOCAL, 1)],
+    )
+    assert code == 1 and data["same"] == 1
+    assert len(data["different"]) == 1
+    assert data["unroutedOnly"] == []
+
+
+def test_segments_inside_drawn_metal_are_still_reported(tmp_path):
+    layout = db.Layout()
+    layout.dbu = 0.001
+    pad = layout.create_cell(PAD)
+    pad.shapes(layout.layer(70, 20)).insert(db.Box(0, 0, 4000, 4000))
+    touching = LOCAL.replace("1.1", "1")
+    path = tmp_path / "unrouted.lyrdb"
+    report(path, [(PAD, LOCAL, 1), (PAD, touching, 2)])
+    result = main.__globals__["measure_reference"](layout, path)
+    assert result["counts"] == dict(
+        touching=2, belowOneDBU=0, separated=1, unmeasured=0
+    )
+    assert result["nonTouching"][0]["distanceNm"] == 100
+    assert result["nonTouching"][0]["boxPlusOneDBUInsideDrawing"]
+
+
+def test_saved_origin_verification_rejects_tampering(tmp_path):
+    from flow import io_origin
+
+    verify = runpy.run_path(str(Path(__file__).parent / "scripts/check-tapeout.py"))[
+        "verify_origin"
+    ]
+    lib = tmp_path / "io-library.lyrdb"
+    for target in (lib, tmp_path / "checks.lyrdb"):
+        report(target, [(PAD, LOCAL, 1)])
+    (tmp_path / "final.gds").write_bytes(b"test stream")
+    data = io_origin.compare(tmp_path, lib)
+    data.update(
+        masters=[PAD],
+        changedMasters=[],
+        branches={},
+        sha256={
+            name: io_origin.digest(tmp_path / name)
+            for name in ("final.gds", "checks.lyrdb", "io-library.lyrdb")
+        },
+    )
+    summary = dict(
+        explained=True,
+        matched=1,
+        transformed=0,
+        masters=1,
+        changedMasters=[],
+        branches={},
+        fullOnly=0,
+        libraryOnly=0,
+    )
+    path = tmp_path / "io-origin.json"
+    path.write_text(json.dumps(data))
+    verify(tmp_path, None, summary)
+    with pytest.raises(ValueError, match="metadata"):
+        verify(tmp_path, None, {**summary, "matched": 2})
+    path.write_text(json.dumps({**data, "changedMasters": [PAD]}))
+    with pytest.raises(ValueError, match="changed pad"):
+        verify(tmp_path, None, summary)
+    report(lib, [(PAD, LOCAL, 2)])
+    with pytest.raises(ValueError, match="digest mismatch"):
+        verify(tmp_path, None, summary)

@@ -28,7 +28,27 @@ type Corner = {
   passed: boolean;
   library: string;
 };
+type IOOrigin = {
+  explained: boolean;
+  matched: number;
+  transformed: number;
+  fullOnly: number;
+  libraryOnly: number;
+  masters: number;
+  changedMasters: string[];
+  branches: Record<
+    string,
+    {
+      narrow: number;
+      wideToNarrow: number;
+      wide: number;
+      unsplitMinimumClear: boolean;
+    }
+  >;
+};
+
 export type Checks = {
+  ioOrigin?: IOOrigin;
   passed: boolean;
   padPF: number | null;
   active?: Active;
@@ -151,6 +171,7 @@ export default function Signoff({
           </a>
         </section>
       </div>
+      {c.ioOrigin && <Origin origin={c.ioOrigin} base={base} />}
       {c.routing.drc > 0 && (
         <Markers key={base} count={c.routing.drc} base={base} />
       )}
@@ -293,10 +314,71 @@ export default function Signoff({
   );
 }
 
-function Markers({ base, count }: { base: string; count: number }) {
-  const [groups, setGroups] = useState<Array<[string, Map<string, string[]>]>>(
-    [],
+function Origin({ origin, base }: { origin: IOOrigin; base: string }) {
+  return (
+    <details className="io-origin">
+      <summary className={origin.explained ? "" : "warning"}>
+        I/O comparison ·{" "}
+        {origin.explained
+          ? origin.matched + " markers match isolated PDK cells"
+          : "unexplained differences"}
+      </summary>
+      <p>
+        {origin.matched} matched, including {origin.transformed} after placement
+        transforms. {origin.fullOnly} appear only on the die and{" "}
+        {origin.libraryOnly} only in the reference. {origin.masters} I/O cell
+        types checked.
+      </p>
+      {origin.changedMasters.length > 0 && (
+        <p className="warning">
+          Changed cell hierarchies · {origin.changedMasters.join(", ")}
+        </p>
+      )}
+      <p>
+        Studio repeats the spacing checks on separated cells read directly from
+        the PDK. These counts describe the reference. All full-die findings
+        still require review.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Metal</th>
+            <th>Narrow</th>
+            <th>Wide to narrow</th>
+            <th>Wide</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(origin.branches).map(([metal, row]) => (
+            <tr key={metal}>
+              <td>{metal.toUpperCase()}</td>
+              <td>{row.narrow}</td>
+              <td>{row.wideToNarrow}</td>
+              <td>{row.wide}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="chipLinks">
+        <a download href={base + "io-origin.json"}>
+          <Download />
+          Comparison JSON
+        </a>
+        <a download href={base + "io-library.lyrdb"}>
+          <Download />
+          Isolated cell report
+        </a>
+      </div>
+    </details>
   );
+}
+
+type CellMarkers = { count: number; shapes: string[] };
+
+function Markers({ base, count }: { base: string; count: number }) {
+  const [groups, setGroups] = useState<
+    Array<[string, Map<string, CellMarkers>]>
+  >([]);
   const [message, show] = useState("Loading report…");
   async function load() {
     if (groups.length) return;
@@ -311,20 +393,29 @@ function Markers({ base, count }: { base: string; count: number }) {
         "application/xml",
       );
       const items = xml.querySelectorAll("item");
-      if (xml.querySelector("parsererror") || items.length !== count)
-        throw Error("Marker count differs from verification log");
-      const result = new Map<string, Map<string, string[]>>();
+      if (xml.querySelector("parsererror"))
+        throw Error("Invalid KLayout report");
+      let total = 0;
+      const result = new Map<string, Map<string, CellMarkers>>();
       for (const node of Array.from(items)) {
         const rule =
           node.querySelector("category")?.textContent?.replaceAll("'", "") ??
           "Unknown";
         const cell = node.querySelector("cell")?.textContent ?? "Top";
-        const cells = result.get(rule) ?? new Map<string, string[]>();
-        const marks = cells.get(cell) ?? [];
-        marks.push(node.querySelector("value")?.textContent ?? "");
+        const cells = result.get(rule) ?? new Map<string, CellMarkers>();
+        const marks = cells.get(cell) ?? { count: 0, shapes: [] as string[] };
+        const n = Number(node.querySelector("multiplicity")?.textContent ?? 1);
+        if (!Number.isSafeInteger(n) || n < 1)
+          throw Error("Invalid marker multiplicity");
+        total += n;
+        marks.count += n;
+        const geometry = node.querySelector("value")?.textContent ?? "";
+        marks.shapes.push(n === 1 ? geometry : n + " × " + geometry);
         cells.set(cell, marks);
         result.set(rule, cells);
       }
+      if (total !== count)
+        throw Error("Marker count differs from signoff report");
       setGroups(Array.from(result));
     } catch (error) {
       show(String(error));
@@ -349,15 +440,15 @@ function Markers({ base, count }: { base: string; count: number }) {
         <details key={rule} className="drcGroup">
           <summary>
             {rule} ·{" "}
-            {Array.from(cells.values()).reduce((n, s) => n + s.length, 0)}{" "}
+            {Array.from(cells.values()).reduce((n, s) => n + s.count, 0)}{" "}
             markers · {cells.size} cells
           </summary>
           {Array.from(cells).map(([cell, marks]) => (
             <details key={cell}>
               <summary>
-                {cell} · {marks.length}
+                {cell} · {marks.count}
               </summary>
-              {marks.map((m, i) => (
+              {marks.shapes.map((m, i) => (
                 <p key={i}>
                   <code>{m}</code>
                 </p>

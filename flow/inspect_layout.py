@@ -2,6 +2,30 @@
 
 import re, json, math
 from pathlib import Path
+from xml.etree import ElementTree as ET
+
+
+def verified_marker_count(path, log, top):
+    """KLayout logs item records, while each record can have multiplicity."""
+    totals = re.findall(r"Total violations: (\d+)\s*$", log, re.M)
+    records = total = 0
+    for event, node in ET.iterparse(path, events=("end",)):
+        if node.tag == "item":
+            count = int(node.findtext("multiplicity", "1"))
+            if count < 1 or not node.findtext("category") or not node.findtext("cell"):
+                raise ValueError("Invalid KLayout marker")
+            records += 1
+            total += count
+            node.clear()
+    if (
+        node.tag != "report-database"
+        or node.findtext("top-cell") != top
+        or node.find("items") is None
+        or len(node.find("items")) != records
+        or totals != [str(records)]
+    ):
+        raise ValueError("KLayout database and verification log disagree")
+    return total
 
 
 def geometry(layout, active=False):
@@ -137,8 +161,8 @@ def report(layout, p, checks=None):
         for net in ("VSS", "VDD")
     ):
         raise ValueError("Missing power connectivity results")
-    drc = int(
-        re.search(r"Total violations: (\d+)", Path("verification.log").read_text())[1]
+    drc = verified_marker_count(
+        "checks.lyrdb", Path("verification.log").read_text(), top.name
     )
     stats = dict(
         drc=drc,
@@ -167,9 +191,18 @@ def report(layout, p, checks=None):
             and stats["drc"] == stats["antenna"] == stats["routeDRC"] == 0
         )
         if checks.get("active"):
+            from io_origin import audit
+            from signoff import ROOT
+
+            print("STAGE Comparing I/O markers with isolated PDK cells", flush=True)
             active = checks["active"]
+            origin = audit(Path.cwd(), layout, ROOT / "sky130A/libs.ref/sky130_fd_io")
+            if origin["matched"] + origin["fullOnly"] != drc:
+                raise ValueError("I/O marker accounting mismatch")
+            checks["ioOrigin"] = origin
             checks["passed"] = (
                 checks["passed"]
+                and origin["explained"]
                 and active["package"]["passed"]
                 and all(g["passed"] for g in active["grid"].values())
             )

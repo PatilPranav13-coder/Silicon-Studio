@@ -64,15 +64,27 @@ def mode(inp):
     }
 
 
-def load_library(layout, io):
-    for suffix in ("fd_io", "ef_io", "ef_io__" + GPIO, "ef_io__" + CONNECT):
-        layout.read(str(io / "gds" / ("sky130_" + suffix + ".gds")))
+IO_FILES = (
+    "sky130_fd_io.gds",
+    "sky130_ef_io.gds",
+    PREFIX + GPIO + ".gds",
+    PREFIX + CONNECT + ".gds",
+)
+
+
+def remove_empty_example(layout):
     # The distributed GDS defines a zero-shape example under padplhp.
     # Only remove that specific defined cell. Reject unresolved references.
     empty = layout.cell(EMPTY)
     if not empty or not empty.is_empty() or empty.is_ghost_cell():
         raise ValueError("Unexpected SKY130A pad library revision")
     layout.delete_cell(empty.cell_index())
+
+
+def load_library(layout, io):
+    for filename in IO_FILES:
+        layout.read(str(io / "gds" / filename))
+    remove_empty_example(layout)
     lef = (
         (io / "lef/sky130_ef_io.lef")
         .read_text()

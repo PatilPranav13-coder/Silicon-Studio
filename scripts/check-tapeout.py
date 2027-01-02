@@ -3,11 +3,11 @@
 import argparse, csv, hashlib, json, os, sys
 from collections import Counter
 from pathlib import Path
-from xml.etree import ElementTree
 from klayout import db
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "flow"))
-import gpio, signoff, integrity
+import gpio, signoff, integrity, io_origin
+from inspect_layout import verified_marker_count
 
 
 def inject(layout, probes):
@@ -32,6 +32,31 @@ def inject(layout, probes):
     assert any("Open clk " in s for s in errors), errors[:5]
     assert any("Short VSSD to VCCD" in s or "Short VCCD to VSSD" in s for s in errors)
     print("Injected clock open and supply short both detected")
+
+
+def verify_origin(directory, layout, summary):
+    """Reconcile the exported comparison with both databases and the exact stream."""
+    data = json.loads((directory / "io-origin.json").read_text())
+    for name in ("final.gds", "checks.lyrdb", "io-library.lyrdb"):
+        if data["sha256"][name] != io_origin.digest(directory / name):
+            raise ValueError("I/O comparison digest mismatch for " + name)
+    actual = io_origin.compare(directory, directory / "io-library.lyrdb", layout)
+    if not actual["explained"] or data["changedMasters"] or not summary["explained"]:
+        raise ValueError("Unexplained I/O markers or changed pad geometry")
+    if (
+        any(data[key] != value for key, value in actual.items())
+        or summary["matched"] != actual["same"]
+        or summary["transformed"] != len(actual["transformed"])
+        or summary["libraryOnly"]
+        or summary["fullOnly"]
+        or summary["changedMasters"]
+        or summary["masters"] != len(data["masters"])
+        or summary["branches"] != data["branches"]
+    ):
+        raise ValueError("Inconsistent I/O comparison metadata")
+    print(
+        "Matched", actual["same"], "findings to isolated PDK cells. No waivers applied."
+    )
 
 
 def verify(directory, negative=False):
@@ -72,7 +97,13 @@ def verify(directory, negative=False):
     )["passed"]
     assert "DRC COUNT 0\n" in Path("magic.log").read_text()
     assert Path("routing.drc").read_text().strip() == ""
-    markers = len(ElementTree.parse("checks.lyrdb").findall(".//item"))
+    markers = verified_marker_count(
+        "checks.lyrdb", Path("verification.log").read_text(), top.name
+    )
+    if "ioOrigin" in report or Path("io-origin.json").exists():
+        verify_origin(Path.cwd(), layout, report["ioOrigin"])
+    else:
+        print("Legacy run without an independent I/O comparison")
     assert markers == report["routing"]["drc"]
     if markers:
         assert not report["passed"]

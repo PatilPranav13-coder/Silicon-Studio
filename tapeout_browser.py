@@ -53,6 +53,16 @@ with sync_playwright() as playwright:
     assert len(report["corners"]) == 9 and all(
         r["passed"] for r in report["corners"].values()
     )
+    if "ioOrigin" in report:
+        p.get_by_text("I/O comparison · 573 markers match isolated PDK cells").click()
+        expect(p.locator(".io-origin tbody tr")).to_have_count(4)
+        comparison = json.loads(download("Comparison JSON"))
+        assert comparison["explained"] and comparison["same"] == 573
+        assert not comparison["changedMasters"]
+        assert (
+            hashlib.sha256(download("Isolated cell report")).hexdigest()
+            == comparison["sha256"]["io-library.lyrdb"]
+        )
     assert hashlib.sha256(download("Export GDSII")).hexdigest() == report["sha256"]
     p.locator("summary").filter(has_text="Pad map").first.click()
     expect(p.locator("table").last.locator("tbody tr")).to_have_count(48)

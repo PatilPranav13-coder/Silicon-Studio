@@ -12,7 +12,7 @@ SIGNOFF = "silicon-sky-signoff:1"
 SIGN_FILES = "core.gds chip.sdc chip.spef pins.tcl schematic.cdl extracted.spice signoff.json lvs.json lvs.out netgen.log magic.log slow.rpt typical.rpt fast.rpt pinout.csv timing.tcl magic_check.tcl".split()
 BASIC = "final.gds final.def final.spef floorplan.def placement.def clock.def checks.lyrdb constraints.sdc mapped.v routed.v routing.drc antenna.rpt layout.json synth.log physical.log verification.log setup.tcl map.ys config.json route.tcl".split()
 TAPEOUT = "silicon-sky-tapeout:1"
-ACTIVE_FILES = "probes.json packaged.v gpio_models.v bonds.csv bondmap.svg QFN48.kicad_mod bonds.spice voltages.csv currents.csv integrity.tcl extract_rc.tcl".split()
+ACTIVE_FILES = "io-origin.json io-library.lyrdb probes.json packaged.v gpio_models.v bonds.csv bondmap.svg QFN48.kicad_mod bonds.spice voltages.csv currents.csv integrity.tcl extract_rc.tcl".split()
 for _rc in ("min", "nom", "max"):
     ACTIVE_FILES.extend([f"core_{_rc}.spef", f"io_{_rc}.spef", f"extract_{_rc}.log"])
 for _name, _pair in (("slow", "max"), ("typical", "nom"), ("fast", "min")):
@@ -308,7 +308,7 @@ def physical(p, src, d, tmp, log, image, stage):
         for name in ("pads.py", "signoff.py", "timing.tcl", "magic_check.tcl"):
             items[name] = (pdks.BASE / "flow" / name).read_bytes()
     if p.physical.tapeout:
-        for name in ("gpio.py", "qfn.py", "integrity.py"):
+        for name in ("gpio.py", "qfn.py", "integrity.py", "io_origin.py"):
             items[name] = (pdks.BASE / "flow" / name).read_bytes()
         for name in ("extract_rc.tcl", "integrity.tcl"):
             items[name] = (pdks.BASE / "flow" / name).read_bytes()
