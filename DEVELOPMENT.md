@@ -89,6 +89,8 @@ After installing the physical and sandbox workers and the SKY130HD kit, run the 
 
 Restart the local API. The active mode requires `physical.tapeout=true`, `physical.signoff=true`, `physical.pdk="sky130hd"` and `physical.clocked=true`. Supply `activity` between 0.01 and 2 transitions per cycle and `dropLimit` between 0.01 and 15 percent. A finished worker can return artifacts for a job marked Review. Check `signoff.json` and the release limitations. The API job status describes execution, while the engineering checks have their own verdict.
 
+Each active run checks the full-die KLayout database against the verification log, including the top cell and item count. The signoff total includes marker multiplicity. Studio also reloads the worker’s original SKY130A I/O files and checks separated masters independently. In **Physical → Signoff → I/O comparison**, download `io-library.lyrdb` and `io-origin.json`. The JSON includes PDK file digests, branch counts, unmatched findings on both sides, placement transforms and any changed cell hierarchies. The full-die report stays intact. An unexplained difference keeps signoff under review even if the die has fewer markers than the reference.
+
 After building [Ember-8 with active GPIOs](TAPEOUT.md#repeat-the-run), set `RUN` to your active physical job directory containing `signoff.json` and `final.gds`. Run these checks from the source root.
 
     PYTHONPATH=eda/py python scripts/check-tapeout.py "$RUN" --negative
@@ -97,6 +99,8 @@ After building [Ember-8 with active GPIOs](TAPEOUT.md#repeat-the-run), set `RUN`
     PYTHONPATH=eda/py python -m pytest -q test_tapeout.py
     python tapeout_browser.py
 
-The origin comparison uses the locally installed SKY130HD KLayout engine. Its second argument is a new report file. The original full-die report remains intact. The checker exits with code 1 if either layout contains unmatched markers. It prints the first ten discrepancies per layout and saves the complete comparison in the adjacent JSON file. `different` lists extra full-die findings and `unroutedOnly` lists unmatched ring findings, each with cell, rule and geometry. `transformed` records exact child-to-parent edge matches. Keep the JSON with both reports and the GDSII to investigate differences across builds. The JSON includes SHA-256 hashes and the KLayout version. A match explains marker origin and grants no waiver.
+For new runs, `check-tapeout.py` verifies the digests and replays the independent comparison against the exported databases. It fails on unexplained differences or changed pad hierarchies. Older runs are explicitly identified when this evidence is missing.
+
+The additional `check-io-origin.py` comparison uses the locally installed SKY130HD KLayout engine to recheck the assembled, unrouted ring. Its second argument is a new report file. The original full-die report remains intact. The checker exits with code 1 if either layout contains unmatched markers. It prints the first ten discrepancies per layout and saves the complete comparison in the adjacent JSON file. `different` lists extra full-die findings and `unroutedOnly` lists unmatched ring findings, each with cell, rule and geometry. `transformed` records exact child-to-parent edge matches. Keep the JSON with both reports and the GDSII to investigate differences across builds. The JSON includes SHA-256 hashes and the KLayout version. Its `referenceGeometry` section measures derived edge pairs and tests whether the non-touching pairs fit inside drawn metal with a one-unit margin. A match explains marker origin and grants no waiver.
 
 The browser test expects the active Ember project on the local servers, with the development UI on port 3000.

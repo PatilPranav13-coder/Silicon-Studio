@@ -2,7 +2,7 @@
 
 **Engineering build · hold for review.** Ember-8 reached a routed GDSII and a proposed QFN48 wire map. The full stream has 573 KLayout markers and 1,458,064 supplemental Magic DRC boxes, transistor LVS covers the core, and electrical and assembly qualification remain open. No layout has been submitted for fabrication.
 
-The original run produced GDSII SHA-256 `30df2b01d587047f8792fd7b1326b2324d1ac532c38617bce6bf1234b37e93ae`.
+The rebuilt stream from the I/O investigation has SHA-256 `f0a823271e47ca62a88dfe5867e9b70a3c6e4030fa7e8a33e30c126c5c721981`. KLayout found identical layout geometry at zero tolerance compared with the preceding build. The original run produced GDSII SHA-256 `30df2b01d587047f8792fd7b1326b2324d1ac532c38617bce6bf1234b37e93ae`.
 
 ## Repeat the run
 
@@ -65,6 +65,35 @@ The provisional model uses 25 µm gold wire with 20% added length for loops, a r
 - The first placement crowded control straps at adjacent corners, shorting supplies and signals. Additional 100 µm bus sections at each end cleared the shorts. Top-level bond landing geometry keeps repeated hierarchical pad instances distinguishable.
 - The powered GPIO model expanded the Icarus executable to 10,306,648 bytes. The isolated worker now allows up to 16 MiB during packaged compilation and drops back to 8 MiB for execution. The 32 MiB temporary disk cap is unchanged.
 - PDNSim initially rejected zero via resistances. Loading the technology LEF resistances explicitly resolved the issue. Power and timing runs now stop on missing or malformed reports.
-- KLayout flagged 3 m1.2, 268 m1.3ab, 7 m2.2, 202 m2.3ab, 73 m3.3ab and 20 m4.5ab markers. Removing the routed core and all generated wires and rerunning these six spacing checks on the I/O ring reproduced all 573 markers. One M3 marker moved from the rotated VCCD pad into the parent report. Its two edges match in die coordinates. A second build from the Ember-8 example had identical layout geometry and the same 573 findings with KLayout 0.30.14. The [comparison script](scripts/check-io-origin.py) now exits with an error if any marker on either layout lacks a match. No rule was waived and no PDK devices were edited.
-- The supplemental `scripts/check-die.tcl` run on the assembled die reported 1,458,064 boxes across 40 rule messages. LV to MV diffusion spacing accounted for 968,963 boxes. These are repeated geometry reports. The KLayout comparison does not establish the origin of the Magic findings. To collect rule counts and sample locations, run the supplemental script from your physical job directory with the SKY130A magicrc loaded and `CHIP_TOP=ember`. The Studio Magic metric is the separate core result.
+- All 573 KLayout findings also occur on isolated library cells. See the [I/O investigation](#io-marker-investigation) below. All remain open.
+- The supplemental `scripts/check-die.tcl` run on the assembled die reported 1,458,064 boxes across 40 rule messages. LV to MV diffusion spacing accounted for 968,963 boxes. Magic reported off-grid input and snapped some geometry during import. These are repeated geometry reports. The KLayout comparison does not establish the origin of the Magic findings. To collect rule counts and sample locations, run the supplemental script from your physical job directory with the SKY130A magicrc loaded and `CHIP_TOP=ember`. The Studio Magic metric is the separate core result.
 - Keep the design on hold until the library and deck have been reconciled and a qualified full-chip DRC and device LVS pass is available. Additional work includes ESD current-path and clamp sizing review, power-up sequencing, HBM/CDM, latch-up, pad timing, dynamic supply and electromigration checks, die-level antenna and density checks, fill, seal ring, scribe and vendor package approval.
+
+
+## I/O marker investigation
+
+**No additional KLayout marker was attributable to Studio routing or pad placement on Ember-8.** The 573 entries are hierarchical report findings. A marker in a shared cell can describe geometry used at multiple physical locations. No count was subtracted from the signoff total.
+
+The earlier comparison removed the core and generated wires from the final stream. That control retains the imported pad geometry and its placement. An import error or a collision between adjacent pads could survive that test.
+
+The active worker now reads the four SKY130A I/O streams again from the pinned PDK. It places a single copy of each of the 11 used masters in a separate layout, with 100 µm between bounding boxes, preserving shared child cells. It compares each hierarchy against the streamed master at zero coordinate tolerance. Only the known empty example cell is normalized for this comparison, after writing the reference. All 11 hierarchies matched.
+
+Repeating the M1–M4 spacing operations from the installed KLayout deck on these isolated masters reproduced every finding. There were 572 direct matches and one exact match after transforming both edges from the VCCD pad to the die. No findings occurred on only one side.
+
+| Metal | Narrow spacing | Wide to narrow | Wide spacing | Total |
+| --- | ---: | ---: | ---: | ---: |
+| M1 | 3 | 264 | 4 | 271 |
+| M2 | 7 | 199 | 3 | 209 |
+| M3 | 0 | 72 | 1 | 73 |
+| M4 | 0 | 20 | 0 | 20 |
+| Total | 10 | 555 | 8 | 573 |
+
+The wide rules are `m1.3ab`, `m2.3ab`, `m3.3ab` and `m4.5ab`. The narrow findings are `m1.2` and `m2.2`. The deck shrinks each metal region by 1.5 µm and grows it back by 1.5 µm to derive wide metal. Subtraction produces the narrow region. The wide and narrow boundaries can meet inside one continuous drawing. A diagnostic check of the unsplit metal at the ordinary minimum spacings (0.14 µm on M1/M2, 0.30 µm on M3/M4) returned zero findings. That diagnostic does not check the larger 0.28 µm and 0.40 µm requirements.
+
+On the unrouted ring, 565 reported edge pairs touched or intersected. Four more had positive distances below the 1 nm database unit. The other four had segment distances of 2.236 nm on M1 and 141.135–141.306 nm on M2. Each of those four pairs had its entire bounding box, expanded by 1 nm, inside the original drawing-purpose metal. These numbers measure derived segments. They cannot establish wire clearance or authorize a waiver.
+
+The parent-level M3 finding maps to `sky130_ef_io__vccd_lvc_clamped_pad` under `r90 245965,852000` in nm. The two local edges overlap at x = 50.755 µm. The deck's layer wildcard includes `met3.res` (70/13). In a separate diagnostic run, excluding just 70/13 from the M3 spacing input removed only this finding. The installed deck, GDS, layers and thresholds are unchanged. A qualified deck and PDK review are still required.
+
+As a negative control, a disposable layout copy received two M1 gaps of 80 nm in otherwise empty space. The spacing replay reported two new `m1.2` markers at the top level. Both comparisons retained the original 573 matches, and the ring checker exited with code 1. Separate clock-open and supply-short tests were also detected.
+
+With the active job directory available, follow [the verification steps](DEVELOPMENT.md#active-sky130a-worker). Keep `checks.lyrdb`, `io-library.lyrdb`, `io-origin.json`, `verification.log`, `signoff.json` and `final.gds` together.
